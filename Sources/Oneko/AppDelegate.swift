@@ -139,7 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if tickCount % 10 == 0 { updateSeason() }
         if tickCount % 3 == 0 { stepCoatPhase() }
         if tickCount % 600 == 0, Calendar.current.ordinality(of: .day, in: .era, for: Date()) != hatDay { applyHat() }
-        if tickCount % 10 == 0, settingsWindow?.isVisible == true { settingsWindow?.refresh() }
+        // Keep Settings' live numbers fresh, but not while a menu is open (or a slider is being
+        // dragged): re-selecting a popup under its open menu leaves a stale checkmark behind.
+        if tickCount % 10 == 0, settingsWindow?.isVisible == true, RunLoop.current.currentMode != .eventTracking {
+            settingsWindow?.refresh()
+        }
         startPhysicsIfNeeded()
         render()
         updateClickThrough()

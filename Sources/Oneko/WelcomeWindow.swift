@@ -59,6 +59,7 @@ final class WelcomeWindow: NSPanel {
         let title = NSTextField(labelWithString: "How to Play")
         title.font = .systemFont(ofSize: 20, weight: .bold)
         count.font = .systemFont(ofSize: 11)
+        count.widthAnchor.constraint(equalToConstant: 270).isActive = true
         count.textColor = .secondaryLabelColor
         progress.isIndeterminate = false
         progress.minValue = 0
@@ -101,16 +102,18 @@ final class WelcomeWindow: NSPanel {
         let root = NSStackView(views: [left, right])
         root.alignment = .top
         root.spacing = 24
-        root.edgeInsets = NSEdgeInsets(top: 34, left: 24, bottom: 20, right: 24)
+        // Clear of the title bar (traffic lights) at the top, the same margin everywhere else.
+        root.edgeInsets = NSEdgeInsets(top: 44, left: 28, bottom: 28, right: 28)
         contentView = root
-        setContentSize(root.fittingSize)
 
         stage.onLesson = { [weak self] id in self?.done(id) }
         stage.onRename = { [weak self] in
             self?.app?.renameCat(0)
             self?.done("name")
         }
-        refresh()
+        refresh()   // fill in the texts first, so the window is measured at its real size
+        root.layoutSubtreeIfNeeded()
+        setContentSize(root.fittingSize)
     }
 
     private var doneIDs: Set<String> { Set(app?.settings.howToPlayDone ?? []) }
@@ -221,7 +224,8 @@ final class HowToStage: NSView {
     private var frameTimer: Timer?
     private let bubble = NSTextField(labelWithString: "")
     private var wasStaying = false
-    private static let floorHeight: CGFloat = 36
+    /// The top of the pretend Dock the cat stands on.
+    private static let floorHeight: CGFloat = 50
 
     init(sprites: SpriteSheet, hat: Art?, scale: Int) {
         self.sprites = sprites
@@ -234,10 +238,7 @@ final class HowToStage: NSView {
         layer?.masksToBounds = true
         widthAnchor.constraint(equalToConstant: size.width).isActive = true
         heightAnchor.constraint(equalToConstant: size.height).isActive = true
-        let floor = CALayer()
-        floor.frame = CGRect(x: 0, y: 0, width: size.width, height: Self.floorHeight)
-        floor.name = "floor"
-        layer?.addSublayer(floor)
+        layer?.addSublayer(Self.dock(width: size.width, sprites: sprites))
         layer?.addSublayer(rig.layer)
         play.spotWindows = false
         play.spotMenuBar = false
@@ -266,8 +267,60 @@ final class HowToStage: NSView {
     private func updateColors() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = (dark ? NSColor(red: 0.16, green: 0.18, blue: 0.24, alpha: 1) : NSColor(red: 0.88, green: 0.93, blue: 0.98, alpha: 1)).cgColor
-        layer?.sublayers?.first { $0.name == "floor" }?.backgroundColor =
-            (dark ? NSColor(red: 0.24, green: 0.22, blue: 0.22, alpha: 1) : NSColor(red: 0.84, green: 0.76, blue: 0.64, alpha: 1)).cgColor
+        if let dock = layer?.sublayers?.first(where: { $0.name == "dock" }) {
+            dock.backgroundColor = NSColor(white: 1, alpha: dark ? 0.14 : 0.5).cgColor
+            dock.borderColor = NSColor(white: 1, alpha: dark ? 0.22 : 0.7).cgColor
+            dock.sublayers?.first { $0.name == "dot" }?.backgroundColor = (dark ? NSColor(white: 1, alpha: 0.8) : NSColor(white: 0, alpha: 0.6)).cgColor
+        }
+    }
+
+    /// A pretend Dock along the bottom of the stage: a frosted bar of app tiles, Oneko's own
+    /// (with its running dot) among them. The cat stands on its top edge.
+    private static func dock(width: CGFloat, sprites: SpriteSheet) -> CALayer {
+        let bar = CALayer()
+        bar.name = "dock"
+        bar.frame = CGRect(x: 8, y: 4, width: width - 16, height: floorHeight - 4)
+        bar.cornerRadius = 12
+        bar.borderWidth = 1
+        let tiles: [(String?, NSColor)] = [
+            ("folder.fill", NSColor(red: 0.25, green: 0.55, blue: 0.95, alpha: 1)),
+            ("safari.fill", NSColor(red: 0.2, green: 0.7, blue: 0.95, alpha: 1)),
+            ("envelope.fill", NSColor(red: 0.3, green: 0.6, blue: 1, alpha: 1)),
+            (nil, .clear),                                                          // Oneko
+            ("music.note", NSColor(red: 0.98, green: 0.3, blue: 0.4, alpha: 1)),
+            ("message.fill", NSColor(red: 0.3, green: 0.8, blue: 0.4, alpha: 1)),
+            ("gearshape.fill", NSColor(white: 0.55, alpha: 1)),
+        ]
+        let side: CGFloat = 32, gap: CGFloat = 8
+        let total = CGFloat(tiles.count) * side + CGFloat(tiles.count - 1) * gap
+        var x = (bar.bounds.width - total) / 2
+        for (symbol, color) in tiles {
+            let tile = CALayer()
+            tile.frame = CGRect(x: x, y: 9, width: side, height: side)
+            if let symbol {
+                tile.backgroundColor = color.cgColor
+                tile.cornerRadius = 8
+                let glyph = CALayer()
+                glyph.frame = tile.bounds.insetBy(dx: 7, dy: 7)
+                glyph.contentsGravity = .resizeAspect
+                let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold).applying(.init(paletteColors: [.white]))
+                glyph.contents = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg)
+                tile.addSublayer(glyph)
+            } else {
+                // Oneko's own icon, a touch bigger (the real icon has its own margin), and running.
+                tile.frame = tile.frame.insetBy(dx: -4, dy: -4)
+                tile.contents = AppIcon.image(sprites: sprites, px: 128)
+                tile.magnificationFilter = .linear
+                let dot = CALayer()
+                dot.name = "dot"
+                dot.frame = CGRect(x: x + side / 2 - 2, y: 3, width: 4, height: 4)
+                dot.cornerRadius = 2
+                bar.addSublayer(dot)
+            }
+            bar.addSublayer(tile)
+            x += side + gap
+        }
+        return bar
     }
 
     func setScale(_ s: Int) {

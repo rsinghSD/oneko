@@ -1431,6 +1431,12 @@ extension SelfTest {
         let tallest = Hat.allCases.map { $0.art.height }.max() ?? 0
         check(fits.allSatisfy { $0.y - CGFloat(tallest) > -16 }, "even the tallest hat (\(tallest) px) stays inside the cat's window")
         hatCalendarChecks(check)
+
+        // Window bonks: a nudge is a hop, a slam is a yeet.
+        let nudgeK = Playground.knock(CGVector(dx: 150, dy: 0)), slamK = Playground.knock(CGVector(dx: 2500, dy: 0))
+        let nudgeSpeed = hypot(nudgeK.dx, nudgeK.dy), slamSpeed = hypot(slamK.dx, slamK.dy)
+        check(nudgeSpeed < 600 && slamSpeed > 3 * nudgeSpeed && slamSpeed > Playground.angryKnock,
+              "a soft window bonk is a little hop (\(Int(nudgeSpeed)) pt/s), a hard one a yeet (\(Int(slamSpeed)) pt/s)")
         howToPlayChecks(check, sheet: sheet)
 
         // Lightning runs from the top of the display to the bottom.

@@ -294,6 +294,23 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-settings"), i + 1 < Co
     exit(0)
 }
 
+// Dev helper: `Oneko --snapshot-weather rain out.png` shows the real weather window on the main
+// display for 5 seconds and captures it (its own window: no screen-recording permission needed).
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot-weather"), i + 2 < CommandLine.arguments.count,
+   let weather = SeasonOverlay.Weather(rawValue: CommandLine.arguments[i + 1]), let screen = NSScreen.main {
+    _ = NSApplication.shared
+    NSApp.setActivationPolicy(.accessory)
+    let w = SeasonWindow(frame: screen.frame, weather: weather)
+    if weather == .thunder { DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { w.strike() } }
+    RunLoop.main.run(until: Date().addingTimeInterval(5))
+    if let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming, .nominalResolution]),
+       let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 2]))
+        print("captured", img.width, "x", img.height)
+    } else { print("capture failed") }
+    exit(0)
+}
+
 // Dev helper: `Oneko --export-banner out.png` draws the 1280×640 banner (social preview).
 if let i = CommandLine.arguments.firstIndex(of: "--export-banner"), i + 1 < CommandLine.arguments.count {
     if let img = AppIcon.banner(sprites: sprites, title: "Oneko", subtitle: "cat follow mouse (real)"),

@@ -336,6 +336,9 @@ final class SeasonWindow: NSPanel {
         c.velocityRange = 60
         c.lifetime = (h + 20) / Float(c.velocity - c.velocityRange)
         c.emissionLongitude = -.pi / 2
+        // Straight down. (A tiny spread, invisible, is needed: with none at all, and no
+        // acceleration, Core Animation doesn't draw the particles.)
+        c.emissionRange = 0.01
         c.scale = 2
         c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
         return c

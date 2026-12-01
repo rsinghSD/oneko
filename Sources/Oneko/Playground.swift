@@ -3192,7 +3192,7 @@ struct Playground {
 
             if catCanBeHit, catWindow != w.id, hits(cat.position) {
                 let v = Self.knock(Self.push(old, new, at: cat.position, dt: dt))
-                angry = true
+                if hypot(v.dx, v.dy) > Self.angryKnock { angry = true }   // a nudge doesn't upset it
                 startFalling(velocity: v)
                 userLaunched = true
                 events.append(.bonked)
@@ -3275,12 +3275,19 @@ struct Playground {
     }
 
     /// A bit harder than the window, with a hop, never a limp tap.
+    /// Soft bonk, soft launch; hard bonk, hard launch: the launch follows the window's speed
+    /// (more than proportionally, so a slam really yeets), plus a little hop that grows with it.
     static func knock(_ v: CGVector) -> CGVector {
-        var k = CGVector(dx: v.dx * 2.0, dy: v.dy * 2.0 + 650)
+        let speed = hypot(v.dx, v.dy)
+        let gain = 1.1 + 0.9 * min(1, speed / 1500)
+        var k = CGVector(dx: v.dx * gain, dy: v.dy * gain + 120 + min(480, speed * 0.35))
         let m = hypot(k.dx, k.dy)
-        if m < 1100, m > 0 { k = CGVector(dx: k.dx / m * 1100, dy: k.dy / m * 1100) }
+        if m < 240, m > 0 { k = CGVector(dx: k.dx / m * 240, dy: k.dy / m * 240) }   // always at least a hop
         return Physics.clampSpeed(k)
     }
+
+    /// A bonk this hard makes the cat cross (💢).
+    static let angryKnock: CGFloat = 1600
 }
 
 // MARK: - Reading in place

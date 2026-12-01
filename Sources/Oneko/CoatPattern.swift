@@ -266,9 +266,13 @@ struct CoatBody {
             let paws = bottom - y <= 1 || (isInk(x, y + 1) && bottom - y <= 3 && !(y + 1 < n && body[i + n]))
             return chest || paws ? .accent : .fill
         case .socks:
-            // White paws, a white chest and (facing you) a little white nose spot.
-            if bottom - y <= 2 && v > 0.6 { return .accent }
-            if v > 0.5 && v < 0.75 && abs(u - 0.5) < 0.1 { return .accent }
+            // White socks: the fill just above the outline along the bottom of each paw (in
+            // every pose, so they follow the feet when it runs), and facing you a little white
+            // nose spot.
+            for k in 1...3 where y + k < n && kind[(y + k) * n + x] == .ink
+                && (y + k + 1 >= n || kind[(y + k + 1) * n + x] != .fill) && v > 0.55 {
+                return .accent
+            }
             if let m = muzzle, abs(x - m.x) <= 1, y >= m.y, y <= m.y + 1 { return .accent }
             return .fill
         case .point:
