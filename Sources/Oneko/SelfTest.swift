@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Headless checks of the state machine: `Oneko --selftest`.
@@ -1369,6 +1370,17 @@ extension SelfTest {
         let tallest = Hat.allCases.map { $0.art.height }.max() ?? 0
         check(fits.allSatisfy { $0.y - CGFloat(tallest) > -16 }, "even the tallest hat (\(tallest) px) stays inside the cat's window")
         hatCalendarChecks(check)
+
+        // Lightning runs from the top of the display to the bottom.
+        let bolt = SeasonWindow.boltImage(width: 1440, height: 900, seed: 7)
+        var boltPx = [UInt8](repeating: 0, count: bolt.width * bolt.height * 4)
+        boltPx.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: bolt.width, height: bolt.height, bitsPerComponent: 8, bytesPerRow: bolt.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(bolt, in: CGRect(x: 0, y: 0, width: bolt.width, height: bolt.height))
+        }
+        func rowLit(_ y: Int) -> Bool { (0..<bolt.width).contains { boltPx[(y * bolt.width + $0) * 4 + 3] == 255 } }
+        check(bolt.width == 480 && rowLit(0) && rowLit(bolt.height - 1), "a lightning bolt reaches from the top of the display to the bottom")
 
         // Stats.
         let suite = "local.oneko.selftest.stats"

@@ -152,8 +152,10 @@ final class LiveWeather {
 }
 
 /// A full-display, click-through overlay with the emitter (and, in a storm, the lightning).
-private final class SeasonWindow: NSPanel {
+final class SeasonWindow: NSPanel {
     private let emitter = CAEmitterLayer()
+    /// Rain: little splashes kicked up along the bottom edge.
+    private let splash = CAEmitterLayer()
     private let flash = CALayer()
     private let bolt = CALayer()
 
@@ -183,11 +185,22 @@ private final class SeasonWindow: NSPanel {
         let scale = NSScreen.screens.first { $0.frame == frame }?.backingScaleFactor ?? 2
         emitter.contentsScale = scale
         let wide = max(1, Float(frame.width) / 1500)   // the same density on any display
+        let h = Float(frame.height)
         switch weather {
-        case .snow: emitter.emitterCells = [Self.flake(big: false), Self.flake(big: true)]
-        case .leaves: emitter.emitterCells = Self.leaves()
-        case .rain: emitter.emitterCells = [Self.drop(rate: 45 * wide)]
-        case .thunder: emitter.emitterCells = [Self.drop(rate: 90 * wide, fast: true)]
+        case .snow: emitter.emitterCells = Self.flakes(height: h)
+        case .leaves: emitter.emitterCells = Self.leaves(height: h)
+        case .rain, .thunder:
+            let rate = (weather == .thunder ? 90 : 45) * wide
+            emitter.emitterCells = [Self.drop(rate: rate, fast: weather == .thunder, height: h)]
+            // Splashes where the drops land: a second emitter along the bottom edge.
+            splash.frame = view.bounds
+            splash.emitterShape = .line
+            splash.emitterPosition = CGPoint(x: frame.width / 2, y: 2)
+            splash.emitterSize = CGSize(width: frame.width, height: 1)
+            splash.renderMode = .unordered
+            splash.contentsScale = scale
+            splash.emitterCells = [Self.splash(rate: rate * 0.6)]
+            view.layer?.addSublayer(splash)
         case .sunny:
             // Glints of sunlight drifting down from the top, not falling.
             emitter.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height - 40)
@@ -203,10 +216,8 @@ private final class SeasonWindow: NSPanel {
             flash.backgroundColor = CGColor(red: 0.85, green: 0.9, blue: 1, alpha: 1)
             flash.opacity = 0
             view.layer?.addSublayer(flash)
-            let a = PixelArt.fromRows(Self.boltRows, palette: ["y": RGBA(r: 255, g: 244, b: 170), "w": RGBA(r: 255, g: 255, b: 255)])
-            bolt.contents = a.image
+            bolt.frame = view.bounds   // a new bolt is drawn for every strike
             bolt.magnificationFilter = .nearest
-            bolt.bounds = CGRect(x: 0, y: 0, width: CGFloat(a.width) * 4, height: CGFloat(a.height) * 4)
             bolt.opacity = 0
             view.layer?.addSublayer(bolt)
         }
@@ -216,13 +227,12 @@ private final class SeasonWindow: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    /// Lightning: a bolt at the top of the display and a faint double flicker of the sky
-    /// (just the bolt with Reduce Motion on).
+    /// Lightning: a jagged bolt from the top of the display to the bottom, with forks, and a
+    /// faint double flicker of the sky (just the bolt with Reduce Motion on).
     func strike() {
-        let w = frame.width, h = frame.height
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bolt.position = CGPoint(x: CGFloat(Dice.roll(Int(max(1, w - 200)))) + 100, y: h - bolt.bounds.height / 2)
+        bolt.contents = Self.boltImage(width: frame.width, height: frame.height, seed: Dice.roll(1_000_000))
         CATransaction.commit()
         func flicker(_ peak: Float) -> CAKeyframeAnimation {
             let a = CAKeyframeAnimation(keyPath: "opacity")
@@ -241,48 +251,109 @@ private final class SeasonWindow: NSPanel {
         PixelArt.fromRows(rows, palette: palette).image
     }
 
-    private static let boltRows = [
-        "   yy",
-        "  yy ",
-        " yyw ",
-        " ywy ",
-        "yyyyy",
-        "  wy ",
-        "  yy ",
-        " yy  ",
-        " y   ",
-    ]
+    /// A lightning bolt as pixel art on a 3 pt grid: a jagged walk down the whole display
+    /// with a few forks, a white core, a warm glow and a faint blue halo.
+    static func boltImage(width w: CGFloat, height h: CGFloat, seed: Int) -> CGImage {
+        let g = 3, gw = max(1, Int(w) / g), gh = max(1, Int(h) / g)
+        var rng = UInt64(truncatingIfNeeded: seed &* 2_654_435_761 &+ 1)
+        func rnd() -> Double { rng = rng &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(rng >> 11) / Double(1 << 53) }
+        var core = Set<Int>()
+        func line(_ a: (Int, Int), _ b: (Int, Int)) {   // Bresenham
+            var (x, y) = a
+            let dx = abs(b.0 - x), dy = -abs(b.1 - y), sx = x < b.0 ? 1 : -1, sy = y < b.1 ? 1 : -1
+            var err = dx + dy
+            while true {
+                if x >= 0, y >= 0, x < gw, y < gh { core.insert(y * gw + x) }
+                if x == b.0 && y == b.1 { break }
+                let e2 = 2 * err
+                if e2 >= dy { err += dy; x += sx }
+                if e2 <= dx { err += dx; y += sy }
+            }
+        }
+        func walk(from: (Int, Int), steps: Int?, lean: Int) {
+            var p = from, n = 0
+            while p.1 < gh && (steps == nil || n < steps!) {
+                let q = (p.0 + Int((rnd() - 0.5) * 16) + lean, p.1 + 4 + Int(rnd() * 9))
+                line(p, q)
+                if steps == nil, rnd() < 0.25, p.1 > gh / 8 { walk(from: q, steps: 3 + Int(rnd() * 4), lean: rnd() < 0.5 ? -4 : 4) }
+                p = q
+                n += 1
+            }
+        }
+        walk(from: (Int(Double(gw) * (0.15 + rnd() * 0.7)), 0), steps: nil, lean: 0)
+        var px = [RGBA?](repeating: nil, count: gw * gh)
+        let glow = RGBA(r: 255, g: 240, b: 160), halo = RGBA(r: 190, g: 205, b: 255, a: 90)
+        for i in core {
+            let x = i % gw, y = i / gw
+            for dy in -2...2 {
+                for dx in -2...2 {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, ny >= 0, nx < gw, ny < gh else { continue }
+                    let d = max(abs(dx), abs(dy))
+                    if d == 1, px[ny * gw + nx] == nil || px[ny * gw + nx] == halo { px[ny * gw + nx] = glow }
+                    if d == 2, px[ny * gw + nx] == nil { px[ny * gw + nx] = halo }
+                }
+            }
+        }
+        for i in core { px[i] = RGBA(r: 255, g: 255, b: 255) }
+        return Art(width: gw, height: gh, pixels: px).image
+    }
 
-    private static func flake(big: Bool) -> CAEmitterCell {
+    /// Snowflakes: little crystals in three sizes with a pale-blue edge (so they show on a
+    /// light wallpaper too), falling slowly all the way down, turning as they go.
+    private static func flakes(height h: Float) -> [CAEmitterCell] {
+        let core = RGBA(r: 255, g: 255, b: 255), edge = RGBA(r: 140, g: 174, b: 224)
+        let small = [" e ", "ewe", " e "]
+        let mid = ["e e e", " ewe ", "ewwwe", " ewe ", "e e e"]
+        let big = ["   e   ", " e w e ", "  ewe  ", "ewwwwwe", "  ewe  ", " e w e ", "   e   "]
+        return [(small, Float(5), CGFloat(34)), (mid, 2.5, 46), (big, 1, 58)].map { rows, rate, v in
+            let c = CAEmitterCell()
+            c.contents = image(rows, ["w": core, "e": edge])
+            c.birthRate = rate
+            c.velocity = v
+            c.velocityRange = 8
+            c.lifetime = (h + 30) / Float(v - 8)     // long enough for the slowest to reach the bottom
+            c.emissionLongitude = -.pi / 2
+            c.emissionRange = 0.12
+            c.scale = 2
+            c.scaleRange = 0.25
+            c.spin = 0.3
+            c.spinRange = 0.8
+            c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
+            return c
+        }
+    }
+
+    /// A raindrop: a pale-blue streak with a bright tip, straight down at a steady speed, living
+    /// just long enough to reach the bottom of the display.
+    private static func drop(rate: Float, fast: Bool, height h: Float) -> CAEmitterCell {
         let c = CAEmitterCell()
-        c.contents = image(big ? [" w ", "www", " w "] : ["w"], ["w": RGBA(r: 255, g: 255, b: 255, a: 235)])
-        c.birthRate = big ? 2 : 5
-        c.lifetime = 40
-        c.velocity = big ? 36 : 26
-        c.velocityRange = 10
+        c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
+                                                         "b": RGBA(r: 127, g: 162, b: 216, a: 200),
+                                                         "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
+        c.birthRate = rate
+        c.velocity = fast ? 640 : 520
+        c.velocityRange = 60
+        c.lifetime = (h + 20) / Float(c.velocity - c.velocityRange)
         c.emissionLongitude = -.pi / 2
-        c.emissionRange = 0.4
-        c.xAcceleration = 2
-        c.scale = big ? 1.4 : 2
-        c.scaleRange = 0.4
-        c.alphaSpeed = -0.01
+        c.scale = 2
         c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
         return c
     }
 
-    /// A raindrop: a short pale-blue streak, falling fast and a little slanted.
-    private static func drop(rate: Float, fast: Bool = false) -> CAEmitterCell {
+    /// A splash: two tiny droplets kicked up for a quarter of a second.
+    private static func splash(rate: Float) -> CAEmitterCell {
         let c = CAEmitterCell()
-        c.contents = image(["b", "b", "b", "l"], ["b": RGBA(r: 170, g: 200, b: 240, a: 150), "l": RGBA(r: 215, g: 232, b: 255, a: 210)])
+        c.contents = image(["w w", " w "], ["w": RGBA(r: 215, g: 232, b: 255, a: 200)])
         c.birthRate = rate
-        c.lifetime = 6
-        c.velocity = fast ? 620 : 480
-        c.velocityRange = 80
-        c.emissionLongitude = -.pi / 2 - 0.12
-        c.emissionRange = 0.03
-        c.yAcceleration = -200
+        c.lifetime = 0.25
+        c.velocity = 60
+        c.velocityRange = 30
+        c.emissionLongitude = .pi / 2
+        c.emissionRange = 0.5
+        c.yAcceleration = -500
+        c.alphaSpeed = -3
         c.scale = 2
-        c.scaleRange = 0.5
         c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
         return c
     }
@@ -307,24 +378,33 @@ private final class SeasonWindow: NSPanel {
         return c
     }
 
-    private static func leaves() -> [CAEmitterCell] {
+    /// Autumn leaves in three shapes and four colours, falling mostly straight down and
+    /// fluttering as they spin.
+    private static func leaves(height h: Float) -> [CAEmitterCell] {
         let colors = [RGBA(r: 214, g: 98, b: 32), RGBA(r: 191, g: 54, b: 34), RGBA(r: 226, g: 162, b: 44), RGBA(r: 140, g: 82, b: 40)]
-        return colors.map { col in
-            let c = CAEmitterCell()
-            c.contents = image([" ll  ", "lllll", " llls", "   s "], ["l": col, "s": RGBA(r: 90, g: 56, b: 30)])
-            c.birthRate = 0.8
-            c.lifetime = 45
-            c.velocity = 30
-            c.velocityRange = 12
-            c.emissionLongitude = -.pi / 2
-            c.emissionRange = 0.5
-            c.xAcceleration = 6
-            c.spin = 1.2
-            c.spinRange = 3
-            c.scale = 2
-            c.scaleRange = 0.5
-            c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-            return c
+        let shapes = [
+            [" l l ", "lllll", " lll ", "  s  "],   // maple-ish
+            ["  ll", " lll", "llls", "ll  "],       // long
+            [" ll ", "llll", " lll", "  s "],       // round
+        ]
+        var cells: [CAEmitterCell] = []
+        for (i, col) in colors.enumerated() {
+            for (j, rows) in shapes.enumerated() where (i + j) % 2 == 0 || j == 0 {
+                let c = CAEmitterCell()
+                c.contents = image(rows, ["l": col, "s": RGBA(r: 90, g: 56, b: 30)])
+                c.birthRate = 0.5
+                c.velocity = 46
+                c.velocityRange = 12
+                c.lifetime = (h + 30) / 34
+                c.emissionLongitude = -.pi / 2
+                c.emissionRange = 0.18
+                c.spinRange = 5
+                c.scale = 2
+                c.scaleRange = 0.4
+                c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
+                cells.append(c)
+            }
         }
+        return cells
     }
 }
