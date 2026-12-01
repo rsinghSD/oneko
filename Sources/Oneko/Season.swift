@@ -154,8 +154,6 @@ final class LiveWeather {
 /// A full-display, click-through overlay with the emitter (and, in a storm, the lightning).
 final class SeasonWindow: NSPanel {
     private let emitter = CAEmitterLayer()
-    /// Rain: splashes over the lower part of the wallpaper.
-    private let splash = CAEmitterLayer()
     /// A one-off burst over the whole display when the weather starts, so it doesn't begin empty.
     private let prefill = CAEmitterLayer()
     private static let prefillSeconds: CFTimeInterval = 0.15
@@ -187,24 +185,12 @@ final class SeasonWindow: NSPanel {
         emitter.renderMode = .unordered
         let scale = NSScreen.screens.first { $0.frame == frame }?.backingScaleFactor ?? 2
         emitter.contentsScale = scale
-        let wide = max(1, Float(frame.width) / 1500)   // the same density on any display
         let h = Float(frame.height)
         switch weather {
         case .snow: emitter.emitterCells = Self.flakes(height: h)
         case .leaves: emitter.emitterCells = Self.leaves(height: h)
         case .rain, .thunder:
-            let rate = (weather == .thunder ? 90 : 45) * wide
-            emitter.emitterCells = Self.drops(rate: rate, fast: weather == .thunder, height: h)
-            // Splashes where the rain lands, scattered over the lower part of the wallpaper
-            // (nearer the bottom = closer to you), so it lands at different depths.
-            splash.frame = view.bounds
-            splash.emitterShape = .rectangle
-            splash.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height * 0.22)
-            splash.emitterSize = CGSize(width: frame.width, height: frame.height * 0.44)
-            splash.renderMode = .unordered
-            splash.contentsScale = scale
-            splash.emitterCells = [Self.splash(rate: rate * 0.5)]
-            view.layer?.addSublayer(splash)
+            view.layer?.addSublayer(Self.rainCurtain(size: frame.size, heavy: weather == .thunder))
         case .sunny:
             // Glints of sunlight drifting down from the top, not falling.
             emitter.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height - 40)
@@ -221,10 +207,7 @@ final class SeasonWindow: NSPanel {
         switch weather {
         case .snow: fill = Self.flakes(height: h); fallTime = h / 45
         case .leaves: fill = Self.leaves(height: h); fallTime = h / 46
-        case .rain, .thunder:
-            fill = Self.drops(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)
-            fallTime = h / 540
-        case .sunny: fill = []; fallTime = 0
+        case .rain, .thunder, .sunny: fill = []; fallTime = 0   // rain starts full by itself
         }
         if !fill.isEmpty {
             // Each burst cell emits for a moment only (timed by Core Animation itself, so a busy
@@ -396,47 +379,72 @@ final class SeasonWindow: NSPanel {
         }
     }
 
-    /// Raindrops: pale-blue streaks with a bright tip, falling straight down the whole display
-    /// (a hair of drift; gravity speeds them up a little).
-    private static func drops(rate: Float, fast: Bool, height h: Float) -> [CAEmitterCell] {
-        let c = CAEmitterCell()
-        c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
-                                                         "b": RGBA(r: 127, g: 162, b: 216, a: 200),
-                                                         "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
-        c.birthRate = rate
-        c.velocity = fast ? 600 : 480
-        c.velocityRange = 40
-        // Keep an acceleration: without one Core Animation leaves particles where they're born.
-        c.yAcceleration = -200
-        c.lifetime = 6            // long enough to fall past the bottom of any display
-        c.emissionLongitude = -.pi / 2
-        c.emissionRange = 0.012
-        c.scale = 2
-        c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        return [c]
-    }
-
-    /// A splash: a few droplets kicked up and out where rain hits the wallpaper.
-    private static func splash(rate: Float) -> CAEmitterCell {
-        let burst = CAEmitterCell()            // one splash = a quick burst of droplets
-        burst.contents = image(["w"], ["w": RGBA(r: 215, g: 232, b: 255, a: 220)])
-        burst.birthRate = 80
-        burst.duration = 0.05
-        burst.lifetime = 0.3
-        burst.velocity = 70
-        burst.velocityRange = 30
-        burst.emissionLongitude = .pi / 2
-        burst.emissionRange = 1.1              // up and out to both sides
-        burst.yAcceleration = -600
-        burst.alphaSpeed = -2.5
-        burst.scale = 2
-        burst.scaleRange = 0.5
-        burst.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        let spot = CAEmitterCell()             // an invisible point where a drop lands
-        spot.birthRate = rate
-        spot.lifetime = 0.35
-        spot.emitterCells = [burst]
-        return spot
+    /// Rain: a curtain of drops, each its own little layer animated by the window server
+    /// (no CPU), falling straight down at a steady pace over the whole width and splashing
+    /// where it lands, at different depths on the lower part of the wallpaper. Every drop
+    /// starts part-way through its fall, so the sky is full of rain from the first moment.
+    static func rainCurtain(size: CGSize, heavy: Bool) -> CALayer {
+        let curtain = CALayer()
+        curtain.frame = CGRect(origin: .zero, size: size)
+        let drop = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
+                                                        "b": RGBA(r: 127, g: 162, b: 216, a: 200),
+                                                        "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
+        let splash = image(["w   w", " w w ", "w w w"], ["w": RGBA(r: 215, g: 232, b: 255, a: 230)])
+        var rng = SystemRandomNumberGenerator()
+        func r(_ a: CGFloat, _ b: CGFloat) -> CGFloat { CGFloat.random(in: a...b, using: &rng) }
+        let count = Int((heavy ? 190 : 110) * max(1, size.width / 1500))
+        let splashTime: CFTimeInterval = 0.22
+        for _ in 0..<count {
+            let x = r(0, size.width).rounded()
+            let top = size.height + 14, land = r(0, size.height * 0.42).rounded()   // lower = closer
+            let speed = r(heavy ? 820 : 680, heavy ? 1050 : 860)
+            let fall = CFTimeInterval((top - land) / speed)
+            let cycle = fall + splashTime + CFTimeInterval(r(0, 0.6))   // a short gap before the next drop
+            let f = NSNumber(value: fall / cycle), g = NSNumber(value: (fall + splashTime) / cycle)
+            let start = CFTimeInterval(r(0, CGFloat(cycle)))             // already part-way through
+            func layer(_ img: CGImage, _ w: CGFloat, _ h: CGFloat) -> CALayer {
+                let l = CALayer()
+                l.contents = img
+                l.magnificationFilter = .nearest
+                l.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+                l.anchorPoint = CGPoint(x: 0.5, y: 0)
+                l.position = CGPoint(x: x, y: land)
+                l.opacity = 0
+                l.actions = ["position": NSNull(), "opacity": NSNull()]
+                curtain.addSublayer(l)
+                return l
+            }
+            func loop(_ a: CAAnimation, on l: CALayer) {
+                a.duration = cycle
+                a.repeatCount = .infinity
+                a.timeOffset = start
+                l.add(a, forKey: "rain")
+            }
+            // The drop: falls, then is gone while it splashes.
+            let d = layer(drop, 2, 12)
+            let move = CAKeyframeAnimation(keyPath: "position.y")
+            move.values = [top, land, land]
+            move.keyTimes = [0, f, 1]
+            let show = CAKeyframeAnimation(keyPath: "opacity")
+            show.values = [1, 1, 0, 0]
+            show.keyTimes = [0, f, f, 1]
+            show.calculationMode = .discrete
+            let dropAnim = CAAnimationGroup()
+            dropAnim.animations = [move, show]
+            loop(dropAnim, on: d)
+            // The splash: pops up where it landed and fades.
+            let s = layer(splash, 10, 6)
+            let pop = CAKeyframeAnimation(keyPath: "opacity")
+            pop.values = [0, 0, 1, 0, 0]
+            pop.keyTimes = [0, f, f, g, 1]
+            let grow = CAKeyframeAnimation(keyPath: "transform.scale")
+            grow.values = [0.6, 0.6, 1.4, 1.4]
+            grow.keyTimes = [0, f, g, 1]
+            let splashAnim = CAAnimationGroup()
+            splashAnim.animations = [pop, grow]
+            loop(splashAnim, on: s)
+        }
+        return curtain
     }
 
     /// A glint of sunlight: a little warm sparkle that drifts and twinkles out.
