@@ -1,6 +1,6 @@
 cask "oneko" do
-  version "0.6.8"
-  sha256 "90d3b4a9af172f33a95030fadbd8cf9ee9be9cdc78cf63925c5a48300804bedd"
+  version "0.8.0"
+  sha256 "da360e0146a2f9cc106e75f8e416fa7d6857aa257cab49a3fc514bd9ba2e87cc"
 
   url "https://github.com/rsinghSD/oneko/releases/download/v#{version}/Oneko-#{version}.dmg"
   name "Oneko"
