@@ -156,6 +156,9 @@ final class SeasonWindow: NSPanel {
     private let emitter = CAEmitterLayer()
     /// Rain: little splashes kicked up along the bottom edge.
     private let splash = CAEmitterLayer()
+    /// A one-off burst over the whole display when the weather starts, so it doesn't begin empty.
+    private let prefill = CAEmitterLayer()
+    private static let prefillSeconds: Float = 0.15
     private let flash = CALayer()
     private let bolt = CALayer()
 
@@ -208,8 +211,34 @@ final class SeasonWindow: NSPanel {
             emitter.emitterShape = .rectangle
             emitter.emitterCells = [Self.glint()]
         }
-        // Settle in gently: start with a sky that's already going.
-        emitter.beginTime = CACurrentMediaTime() - 30
+        // Start with a sky that's already going: a second emitter covering the whole display
+        // gives one quick burst (about a screen's worth of what's falling, at random heights)
+        // when the weather starts, then stops; the top emitter keeps it going from there.
+        // (Shifting the emitter's beginTime into the past doesn't pre-fill it.)
+        let fill: [CAEmitterCell]
+        let fallTime: Float   // seconds to fall the height of the display
+        switch weather {
+        case .snow: fill = Self.flakes(height: h); fallTime = h / 45
+        case .leaves: fill = Self.leaves(height: h); fallTime = h / 46
+        case .rain, .thunder:
+            fill = [Self.drop(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)]
+            fallTime = h / 540
+        case .sunny: fill = []; fallTime = 0
+        }
+        if !fill.isEmpty {
+            prefill.frame = view.bounds
+            prefill.emitterShape = .rectangle
+            prefill.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height / 2)
+            prefill.emitterSize = frame.size
+            prefill.renderMode = .unordered
+            prefill.contentsScale = scale
+            prefill.emitterCells = fill
+            prefill.birthRate = fallTime / Self.prefillSeconds   // a fall's worth, all at once
+            view.layer?.insertSublayer(prefill, below: emitter)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(Self.prefillSeconds)) { [weak self] in
+                self?.prefill.birthRate = 0   // the ones already out keep falling
+            }
+        }
 
         if weather == .thunder {
             flash.frame = view.bounds
@@ -315,6 +344,7 @@ final class SeasonWindow: NSPanel {
             c.lifetime = (h + 30) / Float(v - 8)     // long enough for the slowest to reach the bottom
             c.emissionLongitude = -.pi / 2
             c.emissionRange = 0.12
+            c.yAcceleration = -1   // barely there, but particles need some acceleration to move
             c.scale = 2
             c.scaleRange = 0.25
             c.spin = 0.3
@@ -324,21 +354,22 @@ final class SeasonWindow: NSPanel {
         }
     }
 
-    /// A raindrop: a pale-blue streak with a bright tip, straight down at a steady speed, living
-    /// just long enough to reach the bottom of the display.
+    /// A raindrop: a pale-blue streak with a bright tip, falling straight down (gravity speeds it
+    /// up a little; with no sideways speed it never curves) until it's past the bottom.
     private static func drop(rate: Float, fast: Bool, height h: Float) -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
                                                          "b": RGBA(r: 127, g: 162, b: 216, a: 200),
                                                          "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
         c.birthRate = rate
-        c.velocity = fast ? 640 : 520
+        c.velocity = fast ? 600 : 480
         c.velocityRange = 60
-        c.lifetime = (h + 20) / Float(c.velocity - c.velocityRange)
+        // Keep the acceleration: without one (and with no spread) Core Animation leaves the
+        // particles where they're born, above the top of the display.
+        c.yAcceleration = -200
+        c.lifetime = 6
         c.emissionLongitude = -.pi / 2
-        // Straight down. (A tiny spread, invisible, is needed: with none at all, and no
-        // acceleration, Core Animation doesn't draw the particles.)
-        c.emissionRange = 0.01
+        c.emissionRange = 0.02
         c.scale = 2
         c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
         return c
@@ -401,6 +432,7 @@ final class SeasonWindow: NSPanel {
                 c.lifetime = (h + 30) / 34
                 c.emissionLongitude = -.pi / 2
                 c.emissionRange = 0.18
+                c.yAcceleration = -1
                 c.spinRange = 5
                 c.scale = 2
                 c.scaleRange = 0.4
