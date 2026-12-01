@@ -187,7 +187,7 @@ final class GeneralPage: SettingsPage {
     private lazy var size = popup(Settings.Size.allCases.map(\.title), #selector(sizeChanged))
     private lazy var coat = popup([], #selector(coatChanged))
     private var coatIDs: [String] = []
-    private lazy var hat = popup(["Seasonal", "None", "Santa Hat", "Witch Hat", "Party Hat"], #selector(hatChanged))
+    private lazy var hat = popup(["Seasonal", "None"] + Hat.allCases.map(\.title), #selector(hatChanged))
     private lazy var paused = checkbox("Paused (curls up and sleeps)", #selector(pauseChanged))
     private lazy var weather = popup(["Your local weather (rain, thunder, sun, snow)", "Seasonal (snow in winter, leaves in autumn)",
                                       "Off", "Snow", "Falling Leaves", "Rain", "Thunderstorm", "Sunny"], #selector(weatherChanged))
@@ -202,7 +202,7 @@ final class GeneralPage: SettingsPage {
     }()
     private lazy var login = checkbox("Launch Oneko at login", #selector(loginChanged))
     private lazy var autoUpdate = checkbox("Check for updates once a day", #selector(autoUpdateChanged))
-    private static let hatKeys = ["auto", "none", "santa", "witch", "party"]
+    private static let hatKeys = ["auto", "none"] + Hat.allCases.map(\.rawValue)
 
     override init(nibName: NSNib.Name?, bundle: Bundle?) {
         super.init(nibName: nil, bundle: nil)

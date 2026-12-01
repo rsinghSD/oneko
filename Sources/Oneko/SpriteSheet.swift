@@ -63,6 +63,17 @@ struct Skin {
     }
 }
 
+/// Where a hat sits on one frame (see `SpriteSheet.hatFit`).
+struct HatFit: Equatable {
+    /// The brim's bottom-centre, in cell pixels from the top-left.
+    var x: CGFloat
+    var y: CGFloat
+    /// Facing west: the hat is mirrored (a Santa hat's tip flops behind).
+    var flip = false
+    /// Degrees, clockwise.
+    var tilt: CGFloat = 0
+}
+
 /// The 256×128 oneko sheet: 8×4 frames of 32×32.
 final class SpriteSheet {
     static let cellSize = 32
@@ -189,32 +200,35 @@ final class SpriteSheet {
         return pixels[(py * width + px) * 4 + 3] > 40
     }
 
-    /// Where a hat goes on a frame: the top of the head, in cell pixels (top-left origin).
-    func headAnchor(_ name: SpriteName, frame: Int) -> CGPoint {
+    /// Where a hat sits on a frame: the brim's bottom-centre on the crown (cell pixels,
+    /// top-left origin), mirrored when the cat faces west and tilted with its head. Tuned by
+    /// hand for each of the 32 cells (the same for every coat: they share the classic sheet).
+    static func hatFit(_ name: SpriteName, frame: Int) -> HatFit {
         let c = name.cell(at: frame)
-        let key = c.row * 8 + c.col
-        if let a = anchors[key] { return a }
-        var a: CGPoint
-        if name == .sleeping {
-            a = CGPoint(x: 20, y: 15)                    // curled up: skip the "Z z" above it
-        } else {
-            a = CGPoint(x: 16, y: 3)
-            // Look only on the side the cat faces, so a raised tail doesn't get the hat.
-            let dir = name.rawValue
-            let cols: Range<Int> = dir.hasSuffix("E") ? 14..<32 : dir.hasSuffix("W") ? 0..<18 : 0..<32
-            outer: for y in 0..<Self.cellSize {
-                var xs: [Int] = []
-                for x in cols where pixels[((c.row * 32 + y) * width + c.col * 32 + x) * 4 + 3] > 127 { xs.append(x) }
-                if !xs.isEmpty {
-                    a = CGPoint(x: CGFloat(xs.reduce(0, +)) / CGFloat(xs.count), y: CGFloat(y) + 1)
-                    break outer
-                }
-            }
-        }
-        anchors[key] = a
-        return a
+        return hatFits[c.row * 8 + c.col] ?? HatFit(x: 16, y: 8)
     }
-    private var anchors: [Int: CGPoint] = [:]
+
+    private static let hatFits: [Int: HatFit] = {
+        func k(_ c: Int, _ r: Int) -> Int { r * 8 + c }
+        return [
+            k(3, 3): HatFit(x: 16, y: 8), k(7, 3): HatFit(x: 16, y: 8), k(3, 2): HatFit(x: 16, y: 8),     // idle, alert, tired
+            k(1, 2): HatFit(x: 16, y: 6), k(1, 3): HatFit(x: 16, y: 6),                                   // N (back of the head)
+            k(0, 2): HatFit(x: 21, y: 8, tilt: 15), k(0, 3): HatFit(x: 20, y: 6, tilt: 15),               // NE
+            k(1, 0): HatFit(x: 12, y: 8, flip: true, tilt: -15), k(1, 1): HatFit(x: 11, y: 7, flip: true, tilt: -15),   // NW
+            k(3, 0): HatFit(x: 25, y: 11), k(3, 1): HatFit(x: 26, y: 14),                                 // E
+            k(4, 2): HatFit(x: 7, y: 11, flip: true), k(4, 3): HatFit(x: 6, y: 14, flip: true),           // W
+            k(5, 1): HatFit(x: 24, y: 15), k(5, 2): HatFit(x: 23, y: 14),                                 // SE
+            k(6, 1): HatFit(x: 9, y: 14, flip: true), k(5, 3): HatFit(x: 8, y: 16, flip: true),           // SW
+            k(6, 3): HatFit(x: 16, y: 17), k(7, 2): HatFit(x: 16, y: 16),                                 // S: the face is mid-sprite
+            k(7, 1): HatFit(x: 16, y: 16), k(6, 2): HatFit(x: 16, y: 16),                                 // scratching a wall below
+            k(0, 0): HatFit(x: 16, y: 7), k(0, 1): HatFit(x: 16, y: 7),                                   // scratching a wall above
+            k(2, 2): HatFit(x: 25, y: 6, tilt: 20), k(2, 3): HatFit(x: 25, y: 6, tilt: 20),               // scratching a wall to the right
+            k(4, 0): HatFit(x: 8, y: 6, flip: true, tilt: -20), k(4, 1): HatFit(x: 8, y: 6, flip: true, tilt: -20),     // ...to the left
+            k(2, 0): HatFit(x: 23, y: 17, tilt: 10), k(2, 1): HatFit(x: 23, y: 17, tilt: 10),             // sleeping (under the "Z z")
+            k(5, 0): HatFit(x: 11, y: 11, flip: true, tilt: -10), k(6, 0): HatFit(x: 12, y: 11, flip: true, tilt: -15),
+            k(7, 0): HatFit(x: 13, y: 10, flip: true, tilt: -10),                                         // scratching itself
+        ]
+    }()
 
     /// True for the dark outline pixels of the sprite art.
     private func isInk(x: Int, y: Int) -> Bool {

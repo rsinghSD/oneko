@@ -137,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         heap?.setCovered(settings.hideInFullScreen ? world.fullScreenDisplays : [])
         if tickCount % 50 == 0 { savePositions(); catStats.save() }
         if tickCount % 10 == 0 { updateSeason() }
+        if tickCount % 600 == 0, Calendar.current.ordinality(of: .day, in: .era, for: Date()) != hatDay { applyHat() }
         if tickCount % 10 == 0, settingsWindow?.isVisible == true { settingsWindow?.refresh() }
         startPhysicsIfNeeded()
         render()
@@ -370,11 +371,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let t0 = Self.debug ? CACurrentMediaTime() : 0
         defer { if Self.debug { timing.render += CACurrentMediaTime() - t0; timing.renders += 1; reportTiming() } }
         let pose = play.catPose
-        catWindow.render(pose, image: sprites.image(for: pose.sprite, frame: pose.frame), hatAnchor: hatAnchor(pose, sprites))
+        catWindow.render(pose, image: sprites.image(for: pose.sprite, frame: pose.frame))
         eachExtra(only) { i in
             let x = extras[i]
             let p = x.pose
-            x.window.render(p, image: x.sprites.image(for: p.sprite, frame: p.frame), hatAnchor: hatAnchor(p, x.sprites))
+            x.window.render(p, image: x.sprites.image(for: p.sprite, frame: p.frame))
         }
         if laserOn { laserWindow.place(NSEvent.mouseLocation) }
         syncToyWindows()
@@ -948,6 +949,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             tb.onEvent = { [weak self] e in self?.react(to: e, window: nil, cat: nil) }
             tb.flickToDesktop = settings.flickToDesktop
             touchBar = tb
+            tb.setHat(currentHat())
             tb.install()
             tb.show()
             // The box comes along only if you have boxes out (a trip to the Touch Bar used to
@@ -1657,35 +1659,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         painter.present()
     }
 
-    /// The hat for today: chosen, or (Seasonal) a witch hat in late October, a Santa hat in
-    /// December, a party hat around New Year.
+    /// The hat for today: the one picked in Settings, or (Seasonal) whatever is in season.
     private func currentHat() -> Art? {
         switch settings.hat {
-        case "santa": return PixelArt.santaHat
-        case "witch": return PixelArt.witchHat
-        case "party": return PixelArt.partyHat
         case "none": return nil
-        default:
-            let c = Calendar.current.dateComponents([.month, .day], from: Date())
-            switch (c.month ?? 0, c.day ?? 0) {
-            case (10, 15...31): return PixelArt.witchHat
-            case (12, 31), (1, 1...2): return PixelArt.partyHat
-            case (12, _): return PixelArt.santaHat
-            default: return nil
-            }
+        case "auto": return HatCalendar.hat(on: Date())?.art
+        default: return Hat(rawValue: settings.hat)?.art
         }
     }
 
+    /// The day the seasonal hat was last picked for (it changes at midnight).
+    private var hatDay = 0
+
     func applyHat() {
+        hatDay = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
         let hat = currentHat()
         catWindow.rig.setHat(hat)
         for x in extras { x.window.rig.setHat(hat) }
+        touchBar?.setHat(hat)
         render()
     }
 
-    private func hatAnchor(_ pose: CatPose, _ sheet: SpriteSheet) -> CGPoint? {
-        catWindow.rig.hasHat ? sheet.headAnchor(pose.sprite, frame: pose.frame) : nil
-    }
 
 
     // MARK: - Sounds, stats, reacting to your Mac

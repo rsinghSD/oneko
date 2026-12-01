@@ -70,6 +70,27 @@ enum PixelArt {
         return Art(width: w, height: rows.count, pixels: px)
     }
 
+    /// Art with a 1 px outline (4-neighbour) around every painted pixel except `bare` ones
+    /// (thin stalks and sticks stay thin). The result is 2 px wider and taller than `rows`.
+    static func outlined(_ rows: [String], _ palette: [Character: RGBA], ink: RGBA = RGBA(r: 38, g: 24, b: 30),
+                         bare: Set<Character> = []) -> Art {
+        let w = (rows.map(\.count).max() ?? 0) + 2, h = rows.count + 2
+        var grid = [[Character]](repeating: [Character](repeating: " ", count: w), count: h)
+        for (y, r) in rows.enumerated() { for (x, ch) in r.enumerated() where palette[ch] != nil { grid[y + 1][x + 1] = ch } }
+        var px = [RGBA?](repeating: nil, count: w * h)
+        for y in 0..<h {
+            for x in 0..<w {
+                if let col = palette[grid[y][x]] { px[y * w + x] = col; continue }
+                let near = [(1, 0), (-1, 0), (0, 1), (0, -1)].contains { dx, dy in
+                    let nx = x + dx, ny = y + dy
+                    return nx >= 0 && ny >= 0 && nx < w && ny < h && palette[grid[ny][nx]] != nil && !bare.contains(grid[ny][nx])
+                }
+                if near { px[y * w + x] = ink }
+            }
+        }
+        return Art(width: w, height: h, pixels: px)
+    }
+
     // MARK: - Overlays
 
     /// 💢 — the manga anger mark, for yeeted / bonked cats.
@@ -129,44 +150,6 @@ enum PixelArt {
         "rRWWRr",
         " rRRr ",
     ], palette: ["r": RGBA(r: 255, g: 40, b: 40, a: 110), "R": RGBA(r: 255, g: 30, b: 30), "W": RGBA(r: 255, g: 190, b: 190)])
-
-    // MARK: - Hats (bottom-centre sits on top of the head)
-
-    static let santaHat = fromRows([
-        "         ww ",
-        "        wwww",
-        "       RRww ",
-        "      RRRR  ",
-        "     RRRRR  ",
-        "    RRRRRR  ",
-        "   RRRRRRRR ",
-        "  WWWWWWWWWW",
-        "  WWWWWWWWWW",
-    ], palette: ["R": RGBA(r: 214, g: 38, b: 46), "w": RGBA(r: 250, g: 250, b: 250), "W": RGBA(r: 236, g: 236, b: 242)])
-
-    static let witchHat = fromRows([
-        "     KK     ",
-        "    KPPK    ",
-        "    KPPK    ",
-        "   KPPPPK   ",
-        "   KPPPPK   ",
-        "  KYYYYYYK  ",
-        "  KPPPPPPK  ",
-        "KKKKKKKKKKKK",
-        "KKKKKKKKKKKK",
-    ], palette: ["K": RGBA(r: 42, g: 20, b: 64), "P": RGBA(r: 112, g: 52, b: 164), "Y": RGBA(r: 242, g: 190, b: 40)])
-
-    static let partyHat = fromRows([
-        "     yy     ",
-        "     yy     ",
-        "     BB     ",
-        "    BPPB    ",
-        "    PBBP    ",
-        "   BPPPPB   ",
-        "   PBBBBP   ",
-        "  BPPPPPPB  ",
-        "  PBBBBBBP  ",
-    ], palette: ["B": RGBA(r: 60, g: 140, b: 232), "P": RGBA(r: 240, g: 90, b: 170), "y": RGBA(r: 250, g: 214, b: 50)])
 
     static let heart = fromRows([
         " PP PP ",

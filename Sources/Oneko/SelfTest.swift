@@ -686,6 +686,36 @@ extension StepResult {
 }
 
 extension SelfTest {
+    /// Seasonal hats: the dates they come out, and that every day has at most one.
+    static func hatCalendarChecks(_ check: (Bool, String) -> Void) {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func on(_ y: Int, _ m: Int, _ d: Int) -> Hat? {
+            HatCalendar.hat(on: utc.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!, calendar: utc)
+        }
+        check(HatCalendar.label(HatCalendar.easter(2026)) == "2026-04-05" && HatCalendar.label(HatCalendar.easter(2027)) == "2027-03-28"
+              && HatCalendar.label(HatCalendar.easter(2038)) == "2038-04-25", "Easter: 5 Apr 2026, 28 Mar 2027, 25 Apr 2038")
+        check(on(2026, 2, 15) == .jester && on(2026, 2, 16) == .jester && on(2026, 2, 18) == nil && on(2027, 2, 6) == .lunar,
+              "Carnival 2026 is 15–17 Feb (the jester hat); Lunar New Year 2027 is 6 Feb")
+        check(on(2027, 2, 7) == .jester && on(2027, 2, 9) == .jester, "...and 7–9 Feb in 2027")
+        check(on(2026, 2, 17) == .lunar, "Lunar New Year (one day) beats Carnival Tuesday on 17 Feb 2026")
+        check(on(2026, 4, 3) == .bunny && on(2026, 4, 6) == .bunny && on(2026, 4, 7) == nil, "bunny ears Good Friday to Easter Monday")
+        check(on(2025, 4, 26) == .kingsday && on(2025, 4, 27) == nil && on(2026, 4, 27) == .kingsday,
+              "Koningsdag moves to Saturday 26 Apr when the 27th is a Sunday (2025)")
+        check(on(2026, 5, 10) == .flowers && on(2026, 6, 21) == .cap && on(2026, 11, 26) == .pilgrim,
+              "Mother's Day 10 May, Father's Day 21 Jun, Thanksgiving 26 Nov 2026")
+        check(on(2026, 5, 24) == .dove && on(2026, 5, 25) == .dove, "Pinksteren 24–25 May 2026")
+        check(on(2027, 10, 29) == .diwali && on(2027, 10, 30) == .witch, "Diwali (a single day) beats the witch-hat season")
+        check(on(2026, 12, 1) == .mitre && on(2026, 12, 5) == .mitre && on(2026, 12, 6) == .santa && on(2026, 12, 30) == .santa,
+              "the mitre 1–5 Dec, then Santa 6–30 Dec")
+        check(on(2026, 12, 31) == .party && on(2027, 1, 2) == .party && on(2027, 1, 3) == nil, "the party hat 31 Dec – 2 Jan")
+        check(on(2026, 3, 21) == .eid && on(2026, 5, 27) == .eid && on(2026, 7, 1) == nil, "both Eids, and nothing on an ordinary day")
+        let hats = Set((0..<366).compactMap { HatCalendar.hat(on: utc.date(byAdding: .day, value: $0, to: utc.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 12))!)!, calendar: utc) })
+        check(hats == Set(Hat.allCases), "every hat comes out at least once in 2026 (\(hats.count) of \(Hat.allCases.count))")
+    }
+}
+
+extension SelfTest {
     /// Solid outlines (box rims) as surfaces, and gravity mode (the Touch Bar cat walks with it).
     static func surfaceChecks(_ check: (Bool, String) -> Void) {
         let scr = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
@@ -1329,9 +1359,16 @@ extension SelfTest {
         check(RGBA(hex: "F5A142") == RGBA(r: 245, g: 161, b: 66) && RGBA(r: 1, g: 2, b: 3).hex == "010203",
               "coat colours save and load as hex")
 
-        // Hats sit on top of the head.
-        let a1 = sheet.headAnchor(.idle, frame: 0)
-        check(abs(a1.x - 16) < 2 && a1.y >= 3 && a1.y <= 5, "the hat anchor is the top of the sitting cat's head (\(a1))")
+        // Hats sit on the crown of every frame, never on an ear tip, and fit the cat's window.
+        let fits = SpriteName.allCases.flatMap { n in n.frames.indices.map { SpriteSheet.hatFit(n, frame: $0) } }
+        check(fits.count == 32 && fits.allSatisfy { $0.x > 4 && $0.x < 28 && $0.y >= 6 && $0.y <= 17 },
+              "every one of the 32 frames has a hat spot on its head")
+        let idleFit = SpriteSheet.hatFit(.idle, frame: 0)
+        check(idleFit.x == 16 && idleFit.y == 8 && !idleFit.flip, "the sitting cat's hat sits between its ears")
+        check(SpriteSheet.hatFit(.W, frame: 0).flip && !SpriteSheet.hatFit(.E, frame: 0).flip, "facing west, the hat is mirrored")
+        let tallest = Hat.allCases.map { $0.art.height }.max() ?? 0
+        check(fits.allSatisfy { $0.y - CGFloat(tallest) > -16 }, "even the tallest hat (\(tallest) px) stays inside the cat's window")
+        hatCalendarChecks(check)
 
         // Stats.
         let suite = "local.oneko.selftest.stats"

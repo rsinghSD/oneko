@@ -109,13 +109,13 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-art"), i + 1 < Command
     draw(PixelArt.heart.image, 112, 50, 7, 6)
     draw(PixelArt.bone.image, 124, 50, 16, 7)
     draw(PixelArt.eating.image, 144, 50, PixelArt.eating.width, PixelArt.eating.height)
-    // Hats on cats (using the head anchor), yarn, laser dot.
-    for (i, hat) in [PixelArt.santaHat, PixelArt.witchHat, PixelArt.partyHat].enumerated() {
+    // Hats on cats (on the crown of each frame), yarn, laser dot.
+    for (i, hat) in [Hat.santa, .witch, .party].enumerated() {
         let x0 = 150 + i * 40, y0 = 38
         let pose: SpriteName = i == 1 ? .E : .idle
         draw(sprites.image(for: pose, frame: 0), x0, y0, 32, 32)
-        let a = sprites.headAnchor(pose, frame: 0)
-        draw(hat.image, x0 + Int(a.x) - hat.width / 2, y0 + 32 - Int(a.y) - 2, hat.width, hat.height)
+        let f = SpriteSheet.hatFit(pose, frame: 0)
+        draw(hat.art.image, x0 + Int(f.x) - hat.art.width / 2, y0 + 32 - Int(f.y), hat.art.width, hat.art.height)
     }
     draw(PixelArt.yarn.image, 280, 44, 12, 12)
     draw(PixelArt.laserDot.image, 300, 48, 6, 6)
@@ -153,6 +153,37 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-about"), i + 1 < Comma
         }
         print("about size:", v.bounds.size)
     }
+    exit(0)
+}
+
+// Dev helper: `Oneko --export-hats dir` renders, through the real CatRig, every pose in a Santa
+// hat (poses.png) and every hat on the sitting cat (hats.png), 4×.
+if let i = CommandLine.arguments.firstIndex(of: "--export-hats"), i + 1 < CommandLine.arguments.count {
+    let dir = CommandLine.arguments[i + 1], z = 4, cell = 48
+    func sheet(_ items: [(SpriteName, Int, Hat)], cols: Int, to name: String) {
+        let rows = (items.count + cols - 1) / cols
+        let ctx = CGContext(data: nil, width: cols * cell * z, height: rows * cell * z, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.interpolationQuality = .none
+        ctx.setFillColor(CGColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+        for (n, (s, f, hat)) in items.enumerated() {
+            let rig = CatRig()
+            rig.setScale(z)
+            rig.setHat(hat.art)
+            rig.render(CatPose(sprite: s, frame: f, center: .zero, angle: 0, squash: 1, angry: false, inBox: false, carryingBone: false),
+                       image: sprites.image(for: s, frame: f))
+            ctx.saveGState()
+            ctx.translateBy(x: CGFloat((n % cols) * cell * z) + CGFloat(cell * z) / 2 - rig.side / 2,
+                            y: CGFloat(ctx.height - (n / cols + 1) * cell * z) + CGFloat(cell * z) / 2 - rig.side / 2 - CGFloat(4 * z))
+            rig.layer.render(in: ctx)
+            ctx.restoreGState()
+        }
+        try? NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: dir + "/" + name))
+    }
+    sheet(SpriteName.allCases.flatMap { s in s.frames.indices.map { (s, $0, Hat.santa) } }, cols: 8, to: "poses.png")
+    sheet(Hat.allCases.map { (SpriteName.idle, 0, $0) }, cols: 9, to: "hats.png")
     exit(0)
 }
 

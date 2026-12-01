@@ -40,6 +40,12 @@ final class TouchBarCat: NSObject, NSTouchBarDelegate {
     private static let sky: CGFloat = 600
 
     var sprites: SpriteSheet { didSet { render() } }
+
+    /// The seasonal (or chosen) hat, on every cat on the bar.
+    func setHat(_ art: Art?) {
+        view.setHat(art)
+        render()
+    }
     /// Called when something starts moving and needs the 60 fps clock.
     var onNeedsPhysics: (() -> Void)?
     /// A clearly upward flick: the cat leaves for the desktop. Gives where along the bar it
@@ -451,6 +457,13 @@ final class TouchBarCatView: NSView {
     var onTouch: ((NSTouch.Phase, CGPoint, Double) -> Void)?
     private let cat = CatRig()
     private var extraRigs: [CatRig] = []
+    private var hat: Art?
+
+    func setHat(_ art: Art?) {
+        hat = art
+        cat.setHat(art)
+        for r in extraRigs { r.setHat(art) }
+    }
     private let bone = PropRig(art: PixelArt.bone)
     private let box = PropRig(art: PixelArt.box)
 
@@ -482,6 +495,7 @@ final class TouchBarCatView: NSView {
         while extraRigs.count > extras.count { extraRigs.removeLast().layer.removeFromSuperlayer() }
         while extraRigs.count < extras.count {
             let r = CatRig()
+            r.setHat(hat)
             layer?.insertSublayer(r.layer, below: cat.layer)
             extraRigs.append(r)
         }
