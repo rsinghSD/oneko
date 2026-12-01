@@ -137,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         heap?.setCovered(settings.hideInFullScreen ? world.fullScreenDisplays : [])
         if tickCount % 50 == 0 { savePositions(); catStats.save() }
         if tickCount % 10 == 0 { updateSeason() }
+        if tickCount % 3 == 0 { stepCoatPhase() }
         if tickCount % 600 == 0, Calendar.current.ordinality(of: .day, in: .era, for: Date()) != hatDay { applyHat() }
         if tickCount % 10 == 0, settingsWindow?.isVisible == true { settingsWindow?.refresh() }
         startPhysicsIfNeeded()
@@ -1666,6 +1667,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "auto": return HatCalendar.hat(on: Date())?.art
         default: return Hat(rawValue: settings.hat)?.art
         }
+    }
+
+    /// Animated coats (Galaxy, Nebula, Aurora, Meteor Shower, On Fire) move on a step.
+    private func stepCoatPhase() {
+        guard sprites.isAnimated || extras.contains(where: { $0.sprites.isAnimated }) || touchBar != nil else { return }
+        SpriteSheet.phase = (SpriteSheet.phase + 1) % SpriteSheet.phases
+        touchBar?.coatPhaseChanged()
+        render()
     }
 
     /// The day the seasonal hat was last picked for (it changes at midnight).

@@ -80,14 +80,24 @@ final class SpriteSheet {
 
     private let sheet: CGImage
     private let width: Int
-    /// Premultiplied RGBA8, top row first.
+    /// Premultiplied RGBA8, top row first (phase 0 for an animated coat).
     private let pixels: [UInt8]
+    /// An animated coat's whole sheet at each phase (empty: it doesn't move).
+    private let phaseSheets: [CGImage]
     private var cache: [Int: CGImage] = [:]
 
-    private init(sheet: CGImage, pixels: [UInt8], width: Int) {
+    /// Animated coats are drawn in this many phases...
+    static let phases = 8
+    /// ...and this is the one showing (the app steps it a few times a second).
+    static var phase = 0
+
+    var isAnimated: Bool { !phaseSheets.isEmpty }
+
+    private init(sheet: CGImage, pixels: [UInt8], width: Int, phaseSheets: [CGImage] = []) {
         self.sheet = sheet
         self.pixels = pixels
         self.width = width
+        self.phaseSheets = phaseSheets
     }
 
     /// Loads a 256×128 PNG/GIF sheet in the classic layout; nil if missing or the wrong size.
@@ -122,28 +132,48 @@ final class SpriteSheet {
     }
 
     /// Same sheet with the black outline and white fill swapped for a skin's colours, and the
-    /// skin's pattern painted onto each frame's body.
+    /// skin's pattern painted onto each frame's body (every phase of an animated pattern).
     func recolored(_ skin: Skin) -> SpriteSheet {
         guard skin.id != Skin.classicID else { return self }
+        let h = pixels.count / 4 / width
+        let animated = skin.pattern.animated && skin.accent != nil
+        let first = paint(skin, phase: 0)
+        let img = PixelArt.makeImage(first, width: width, height: h) ?? sheet
+        let phases = animated ? [img] + (1..<Self.phases).compactMap { PixelArt.makeImage(paint(skin, phase: $0), width: width, height: h) } : []
+        return SpriteSheet(sheet: img, pixels: first, width: width, phaseSheets: phases)
+    }
+
+    /// One phase of a recoloured sheet, as premultiplied RGBA8.
+    private func paint(_ skin: Skin, phase: Int) -> [UInt8] {
         let patterned = (skin.pattern != .solid && skin.accent != nil) || skin.shade
         let bodies = patterned ? self.bodies : []
         let n = Self.cellSize, cols = width / n
-        let shade = skin.fill.shaded
+        let accent = skin.accent ?? skin.fill, accent2 = skin.accent2 ?? accent
+        func color(_ m: CoatMark) -> RGBA {
+            switch m {
+            case .fill: return skin.fill
+            case .accent: return accent
+            case .accent2: return accent2
+            case .shade: return skin.fill.shaded
+            case .dim: return accent.mixed(skin.fill, 0.5)
+            case .haze: return skin.fill.mixed(accent, 0.18)
+            case .glow: return accent2.mixed(RGBA(r: 255, g: 255, b: 255), 0.7)
+            }
+        }
+        let fire = skin.pattern == .fire && skin.accent != nil
         var out = [UInt8](repeating: 0, count: pixels.count)
-        for i in stride(from: 0, to: pixels.count, by: 4) where pixels[i + 3] > 127 {
+        for i in stride(from: 0, to: pixels.count, by: 4) {
             var c = skin.fill
-            if isInk(at: i) {
+            let px = (i / 4) % width, py = (i / 4) / width
+            if pixels[i + 3] <= 127 {
+                guard fire, let m = bodies[(py / n) * cols + px / n].flameTip(x: px % n, y: py % n, phase: phase) else { continue }
+                c = color(m)
+            } else if isInk(at: i) {
                 c = skin.outline
             } else if patterned {
-                let px = (i / 4) % width, py = (i / 4) / width
                 let body = bodies[(py / n) * cols + px / n]
                 if body.isBody(px % n, py % n) {
-                    switch body.mark(skin.pattern, x: px % n, y: py % n, shade: skin.shade) {
-                    case .fill: break
-                    case .accent: c = skin.accent ?? skin.fill
-                    case .accent2: c = skin.accent2 ?? skin.accent ?? skin.fill
-                    case .shade: c = shade
-                    }
+                    c = color(body.mark(skin.pattern, x: px % n, y: py % n, shade: skin.shade, phase: phase))
                 }
             }
             let a = UInt16(c.a)
@@ -152,8 +182,7 @@ final class SpriteSheet {
             out[i + 2] = UInt8(UInt16(c.b) * a / 255)
             out[i + 3] = c.a
         }
-        let img = PixelArt.makeImage(out, width: width, height: pixels.count / 4 / width) ?? sheet
-        return SpriteSheet(sheet: img, pixels: out, width: width)
+        return out
     }
 
     private func isInk(at i: Int) -> Bool { Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2]) < 384 }
@@ -170,7 +199,12 @@ final class SpriteSheet {
                     if pixels[i + 3] > 127 { kind[y * n + x] = isInk(at: i) ? .ink : .fill }
                 }
             }
-            return CoatBody(kind: kind)
+            var body = CoatBody(kind: kind)
+            let fit = Self.hatFit(cell: cell)
+            if fit.x == 16, !fit.flip, fit.tilt == 0, [27, 31, 26, 30, 23, 15, 22].contains(cell) {   // facing you
+                body.muzzle = (16, Int(fit.y) + 5)
+            }
+            return body
         }
     }()
 
@@ -178,10 +212,11 @@ final class SpriteSheet {
     var rgbaPixels: [UInt8] { pixels }
 
     func image(col: Int, row: Int) -> CGImage? {
-        let key = row * 8 + col
+        let phase = isAnimated ? Self.phase % phaseSheets.count : 0
+        let key = phase * 32 + row * 8 + col
         if let hit = cache[key] { return hit }
         let s = Self.cellSize
-        let img = sheet.cropping(to: CGRect(x: col * s, y: row * s, width: s, height: s))
+        let img = (isAnimated ? phaseSheets[phase] : sheet).cropping(to: CGRect(x: col * s, y: row * s, width: s, height: s))
         cache[key] = img
         return img
     }
@@ -205,8 +240,11 @@ final class SpriteSheet {
     /// hand for each of the 32 cells (the same for every coat: they share the classic sheet).
     static func hatFit(_ name: SpriteName, frame: Int) -> HatFit {
         let c = name.cell(at: frame)
-        return hatFits[c.row * 8 + c.col] ?? HatFit(x: 16, y: 8)
+        return hatFit(cell: c.row * 8 + c.col)
     }
+
+    /// The same, by cell (row × 8 + column).
+    static func hatFit(cell: Int) -> HatFit { hatFits[cell] ?? HatFit(x: 16, y: 8) }
 
     private static let hatFits: [Int: HatFit] = {
         func k(_ c: Int, _ r: Int) -> Int { r * 8 + c }

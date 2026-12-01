@@ -1360,6 +1360,29 @@ extension SelfTest {
         check(RGBA(hex: "F5A142") == RGBA(r: 245, g: 161, b: 66) && RGBA(r: 1, g: 2, b: 3).hex == "010203",
               "coat colours save and load as hex")
 
+        // Animated coats: 8 different phases; everything else stays put.
+        func coat(_ p: CoatPattern) -> SpriteSheet {
+            let (o, f, ac, a2) = p.suggested
+            return sheet.recolored(Skin(id: Skin.paintedID, title: "", outline: o, fill: f, accent: ac, pattern: p, accent2: a2))
+        }
+        func cellBytes(_ img: CGImage?) -> Data? { img?.dataProvider?.data as Data? }
+        let moving = CoatPattern.allCases.filter(\.animated)
+        let differ = moving.allSatisfy { p in
+            let sh = coat(p)
+            let frames = (0..<SpriteSheet.phases).map { ph -> Data? in SpriteSheet.phase = ph; return cellBytes(sh.image(for: .E, frame: 0)) }
+            return sh.isAnimated && Set(frames.compactMap { $0 }).count >= 6
+        }
+        SpriteSheet.phase = 0
+        check(moving.count == 5 && differ, "Galaxy, Nebula, Aurora, Meteor Shower and On Fire animate (at least 6 of 8 phases differ)")
+        check(!coat(.tabby).isAnimated && !coat(.spots).isAnimated && !coat(.socks).isAnimated, "...and the other coats don't")
+        let fire = coat(.fire), classicIdle = sheet.rgbaPixels
+        var tips = 0
+        for y in 96..<128 { for x in 96..<128 where classicIdle[(y * 256 + x) * 4 + 3] == 0 && fire.rgbaPixels[(y * 256 + x) * 4 + 3] > 0 { tips += 1 } }
+        check(tips > 0, "On Fire's flames lick up past the outline (\(tips) px on the sitting cat)")
+        let socks = coat(.socks).rgbaPixels
+        let nose = (13...14).contains { y in (15...17).contains { x in socks[((96 + y) * 256 + 96 + x) * 4] == 255 && socks[((96 + y) * 256 + 96 + x) * 4 + 1] == 255 } }
+        check(nose, "Socks has a white nose spot on the sitting cat")
+
         // Hats sit on the crown of every frame, never on an ear tip, and fit the cat's window.
         let fits = SpriteName.allCases.flatMap { n in n.frames.indices.map { SpriteSheet.hatFit(n, frame: $0) } }
         check(fits.count == 32 && fits.allSatisfy { $0.x > 4 && $0.x < 28 && $0.y >= 6 && $0.y <= 17 },

@@ -151,6 +151,11 @@ final class TouchBarCat: NSObject, NSTouchBarDelegate {
         onNeedsPhysics?()
     }
 
+    /// An animated coat stepped to its next phase.
+    func coatPhaseChanged() {
+        if sprites.isAnimated || extraSheets.contains(where: \.isAnimated) { render() }
+    }
+
     func setSheets(_ sheets: [SpriteSheet]) {
         extraSheets = sheets
         render()
