@@ -228,6 +228,11 @@ final class Settings {
         get { defaults.string(forKey: Key.skippedVersion) }
         set { defaults.set(newValue, forKey: Key.skippedVersion) }
     }
+    /// How to Play lessons already done (they stay ticked until you press Start Over).
+    var howToPlayDone: [String] {
+        get { defaults.stringArray(forKey: "howToPlayDone") ?? [] }
+        set { defaults.set(newValue, forKey: "howToPlayDone") }
+    }
     /// Names you gave cats (cat id -> name; cat 0 is the first cat).
     var catNames: [String: String] {
         get { defaults.dictionary(forKey: Key.catNames) as? [String: String] ?? [:] }

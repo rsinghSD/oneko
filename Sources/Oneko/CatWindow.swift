@@ -163,7 +163,7 @@ final class CatRig {
     func setHat(_ art: Art?) {
         hatArt = art
         hat.contents = art?.image
-        hat.isHidden = art == nil
+        hat.isHidden = true   // shown by the next render, once it sits on this frame's head
         lastPose = nil
         if let a = art { hat.bounds = CGRect(x: 0, y: 0, width: CGFloat(a.width) * scale, height: CGFloat(a.height) * scale) }
     }

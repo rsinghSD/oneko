@@ -235,6 +235,37 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-coats"), i + 1 < Comma
     exit(0)
 }
 
+// Dev helper: `Oneko --export-howto dir` renders the How to Play window (light mode).
+if let i = CommandLine.arguments.firstIndex(of: "--export-howto"), i + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let delegate = AppDelegate(sprites: sprites)
+    for dark in [false] {
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let w = WelcomeWindow(app: delegate, sprites: sprites, hat: Hat.mitre.art)
+        guard let v = w.contentView else { continue }
+        v.layoutSubtreeIfNeeded()
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        let img = NSImage(size: v.bounds.size)
+        img.lockFocus()
+        (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+        NSRect(origin: .zero, size: v.bounds.size).fill()
+        rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
+        // cacheDisplay skips the stage's layers (the cat): draw them in place.
+        if let stage = v.subviews.flatMap({ $0.subviews }).first(where: { $0 is HowToStage }), let c = NSGraphicsContext.current?.cgContext {
+            let o = stage.convert(NSPoint.zero, to: v)
+            c.saveGState(); c.translateBy(x: o.x, y: o.y); c.interpolationQuality = .none
+            stage.layer?.render(in: c)
+            c.restoreGState()
+        }
+        img.unlockFocus()
+        if let tiff = img.tiffRepresentation, let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? out.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1] + "/howto-\(dark ? "dark" : "light").png"))
+        }
+    }
+    exit(0)
+}
+
 // Dev helper: `Oneko --export-settings dir` renders every Settings tab (light mode).
 if let i = CommandLine.arguments.firstIndex(of: "--export-settings"), i + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared

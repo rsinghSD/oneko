@@ -687,6 +687,44 @@ extension StepResult {
 }
 
 extension SelfTest {
+    /// How to Play: doing each thing to the stage cat ticks its lesson.
+    static func howToPlayChecks(_ check: (Bool, String) -> Void, sheet: SpriteSheet) {
+        let stage = HowToStage(sprites: sheet, hat: Hat.santa.art, scale: 2)
+        var got: [String] = []
+        stage.onLesson = { if !got.contains($0) { got.append($0) } }
+        stage.run(seconds: 2)
+        var c = stage.catCenter
+        stage.press(at: c, time: 0); stage.release(at: c, time: 0.05, clicks: 1)
+        stage.run(seconds: 0.5)
+        check(got.contains("pet"), "How to Play: clicking the stage cat pets it (\(got))")
+        c = stage.catCenter
+        stage.press(at: c, time: 1); stage.release(at: c, time: 1.05, clicks: 2)
+        stage.run(seconds: 0.5)
+        check(got.contains("stay"), "...double-clicking makes it stay")
+        c = stage.catCenter
+        stage.press(at: c, time: 2); stage.release(at: c, time: 2.05, clicks: 2)
+        stage.run(seconds: 0.5)
+        check(got.contains("wake"), "...and double-clicking again wakes it")
+        c = stage.catCenter
+        stage.press(at: c, time: 3)
+        for k in 1...6 { stage.drag(to: CGPoint(x: c.x + CGFloat(k) * 25, y: c.y + CGFloat(k) * 12), time: 3 + Double(k) * 0.016) }
+        stage.release(at: CGPoint(x: c.x + 160, y: c.y + 80), time: 3.11, clicks: 1)
+        stage.run(seconds: 0.2)
+        check(got.contains("throw"), "...a flick throws it")
+        stage.run(seconds: 4)
+        c = stage.catCenter
+        stage.secondaryClick(at: c)
+        stage.run(seconds: 0.2)
+        check(got.contains("clip"), "...and a right-click clips it")
+        var renamed = false
+        stage.onRename = { renamed = true }
+        stage.press(at: stage.catCenter, time: 9, option: true)
+        check(renamed, "...and Option-click asks for a name")
+        check(Set(WelcomeWindow.lessons.map(\.id)).count == WelcomeWindow.lessons.count, "every How to Play lesson has its own id")
+    }
+}
+
+extension SelfTest {
     /// Seasonal hats: the dates they come out, and that every day has at most one.
     static func hatCalendarChecks(_ check: (Bool, String) -> Void) {
         var utc = Calendar(identifier: .gregorian)
@@ -1393,6 +1431,7 @@ extension SelfTest {
         let tallest = Hat.allCases.map { $0.art.height }.max() ?? 0
         check(fits.allSatisfy { $0.y - CGFloat(tallest) > -16 }, "even the tallest hat (\(tallest) px) stays inside the cat's window")
         hatCalendarChecks(check)
+        howToPlayChecks(check, sheet: sheet)
 
         // Lightning runs from the top of the display to the bottom.
         let bolt = SeasonWindow.boltImage(width: 1440, height: 900, seed: 7)

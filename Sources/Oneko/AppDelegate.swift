@@ -1067,7 +1067,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 keyEquivalent: "q"))
     }
 
-    private var settingsWindow: SettingsWindow?
+    private(set) var settingsWindow: SettingsWindow?
 
     @objc func showSettings() {
         let w = settingsWindow ?? SettingsWindow(app: self)
@@ -1248,7 +1248,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var welcomeWindow: WelcomeWindow?
 
     @objc func showWelcome() {
-        let w = welcomeWindow ?? WelcomeWindow(icon: classic.image(for: .idle, frame: 0))
+        let w = welcomeWindow ?? WelcomeWindow(app: self, sprites: sprites, hat: currentHat())
+        w.update(sprites: sprites, hat: currentHat())
         welcomeWindow = w
         w.present()
     }
