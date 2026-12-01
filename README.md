@@ -39,7 +39,7 @@ You'll need to do this again after each update.
 ./build.sh --dmg       # universal build + build/Oneko-<version>.dmg + Casks/oneko.rb
 ```
 
-It's a Swift package (one target, no dependencies), and `build.sh` compiles it with `swiftc` directly; no Xcode project is needed. `./make-demo.sh` re-renders the demo video from the real engine (needs ffmpeg). `build/Oneko.app/Contents/MacOS/Oneko --selftest` runs the headless self-tests, `--bench` times the simulation (see [docs/performance.md](docs/performance.md)), and `--diagnose` prints what Oneko sees of your displays and the Dock (handy for bug reports). `--export-hats dir`, `--export-coats dir`, `--export-howto dir` and `--export-settings dir` render the hats, coats and windows with the real code. To see why physics is running, launch it with `ONEKO_DEBUG=1`.
+It's a Swift package (one target, no dependencies), and `build.sh` compiles it with `swiftc` directly; no Xcode project is needed. `./make-demo.sh` re-renders the demo video from the real engine (needs ffmpeg). `build/Oneko.app/Contents/MacOS/Oneko --selftest` runs the headless self-tests, `--bench` times the simulation (see [docs/performance.md](docs/performance.md)), and `--diagnose` prints what Oneko sees of your displays and the Dock (handy for bug reports). `--export-hats dir`, `--export-coats dir`, `--export-howto dir` and `--export-settings dir` render the hats, coats and windows with the real code; `--export-iconset Dir.iconset` and `--export-banner out.png` draw the app icon and the 1280×640 banner. To see why physics is running, launch it with `ONEKO_DEBUG=1`.
 
 ## Playing with the cat
 
