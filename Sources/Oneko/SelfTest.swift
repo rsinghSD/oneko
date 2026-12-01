@@ -1307,7 +1307,7 @@ extension SelfTest {
             c[0].launch(at: CGPoint(x: 400, y: 400), velocity: CGVector(dx: throwSpeed, dy: 100))
             for _ in 0..<60 {
                 c[0].physics(dt: 1.0 / 60, world: world(.zero))
-                if !CatCollisions.bump(flyers: [0], count: 2, skipFirst: false, style: style) { k, f in f(&c[k]) }.isEmpty {
+                if !CatCollisions.bump(flyers: [0], count: 2, skipFirst: false, style: style, { k, f in f(&c[k]) }).isEmpty {
                     return hypot(c[1].catBody.vel.dx, c[1].catBody.vel.dy)
                 }
             }
