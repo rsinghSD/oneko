@@ -311,3 +311,9 @@ private final class CoatPreview: NSView {
         }
     }
 }
+
+extension RGBA {
+    var nsColor: NSColor {
+        NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: CGFloat(a) / 255)
+    }
+}

@@ -68,8 +68,6 @@ enum CatMode: Equatable {
     case returningBone
     case staying(frame: Int)                      // double-clicked: sleeps right here
     case pinned(frame: Int)                       // right-clicked: clipped in mid-air
-    case erased(ticksLeft: Int)                   // rubbed out; respawns soon
-    case captured                                 // held in a Paint selection
     case walking                                  // Toolbox: gravity; walks on the ground and drawings
     case chasingYarn(ticksLeft: Int)              // after a rolling ball of yarn
     case zoomies(ticksLeft: Int, target: CGPoint) // catnip!
@@ -163,8 +161,6 @@ struct CatPose: Equatable {
     /// In a big box: the box's own windows draw it (in front of and behind the cat).
     var inBigBox = false
     var clipped = false
-    /// 1 = solid; the eraser fades it; 0 = rubbed out.
-    var opacity: CGFloat = 1
     /// Wobble of a closed box with a cat that wants out.
     var rattle: CGFloat = 0
     /// Tucking in at a food bowl (a little fish bobs over its head).
@@ -783,8 +779,6 @@ struct Playground {
     /// Standing right under the cursor, nothing to do: no physics needed.
     private(set) var walkArrived = false
     private var walkGrounded = false
-    /// Health while being erased (1 full … 0 rubbed out).
-    private(set) var hp: CGFloat = 1
     /// Magnifier: the cat's size relative to everything else.
     private(set) var catSize: CGFloat = 1
 
@@ -1013,7 +1007,6 @@ struct Playground {
                        angry: showAnger, inBox: inBox && !inBigBox,
                        carryingBone: mode == .returningBone || (mode == .walking && walkGoal == .bringBack),
                        boxClosed: boxClosed, inBigBox: inBigBox, clipped: { if case .pinned = mode { return true }; return false }(),
-                       opacity: { if case .erased = mode { return 0 }; return hp }(),
                        rattle: rattle,
                        eating: { if case .eating = mode { return true }; return false }())
         }
@@ -1477,12 +1470,6 @@ struct Playground {
                 break
             }
             if explore(&o, world) { mode = .exploring(o) }
-
-        case .erased(let left):
-            if left <= 0 { respawn(world) } else { mode = .erased(ticksLeft: left - 1) }
-
-        case .captured:
-            cat.set(.alert, 0)
 
         case .pinned(let n):
             // Hangs there patiently, then dozes off on its clip.
@@ -2698,7 +2685,7 @@ struct Playground {
         mode = .walking
     }
 
-    /// The drawings changed (drawn, erased, cleared): check the footing again.
+    /// The surfaces changed: check the footing again.
     mutating func groundChanged() {
         walkArrived = false
     }
@@ -2851,96 +2838,12 @@ struct Playground {
         catBody.vel = Physics.clampSpeed(v)
     }
 
-    // MARK: - Toolbox
+    // MARK: - Hit testing
 
     /// Is `p` on the cat (roughly)?
     func catContains(_ p: CGPoint, slop: CGFloat = 0) -> Bool {
-        if case .erased = mode { return false }
-        return abs(p.x - cat.position.x) < catShape.halfW + slop
+        abs(p.x - cat.position.x) < catShape.halfW + slop
             && abs(p.y - cat.position.y) < catShape.halfH - catShape.foot + slop
-    }
-
-    /// A freshly drawn solid shape that cuts through the cat knocks it out of the way.
-    mutating func drawingAdded(_ d: Drawing) {
-        guard d.solid, catCanBeHit, !inBox else { return }
-        for (a, b) in d.segments where Geometry.distance(cat.position, a, b) < catShape.halfW + d.width / 2 {
-            var n = CGVector(dx: -(b.y - a.y), dy: b.x - a.x)
-            let len = max(hypot(n.dx, n.dy), 0.001)
-            n = CGVector(dx: n.dx / len, dy: n.dy / len)
-            if (cat.position.x - a.x) * n.dx + (cat.position.y - a.y) * n.dy < 0 { n = CGVector(dx: -n.dx, dy: -n.dy) }
-            angry = true
-            startFalling(velocity: CGVector(dx: n.dx * 1500, dy: n.dy * 1500 + 500))
-            return
-        }
-    }
-
-    /// Eraser rubbing over the cat. Returns true if it touched the cat.
-    @discardableResult
-    mutating func erase(at p: CGPoint, radius: CGFloat) -> Bool {
-        switch mode {
-        case .erased, .held: return false
-        default: break
-        }
-        guard !inBox, catContains(p, slop: radius) else { return false }
-        hp = max(0, hp - 0.06)
-        angry = true
-        if hp <= 0 {
-            if mode == .returningBone { dropBone(falling: true) }
-            mode = .erased(ticksLeft: 20)
-        }
-        return true
-    }
-
-    /// Fill With Color landed on the cat.
-    mutating func painted() {
-        angry = true
-        switch mode {
-        case .chasing, .petted, .staying, .goingToSpot: mode = .dazed(ticksLeft: 3, onWindow: nil)
-        default: break
-        }
-    }
-
-    /// Airbrush spray on the cat: now and then it's had enough and sits there fuming.
-    mutating func sprayed() {
-        guard mode == .chasing, random(30) == 0 else { return }
-        angry = true
-        mode = .dazed(ticksLeft: 12, onWindow: nil)
-    }
-
-    /// A Paint selection closed around the cat: it's grabbed and frozen.
-    mutating func capture() {
-        switch mode {
-        case .erased, .held: return
-        default: break
-        }
-        if inBox { return }
-        if mode == .returningBone { dropBone(falling: true) }
-        swing = nil
-        catBody = Body(pos: cat.position)
-        squash = 1
-        mode = .captured
-    }
-
-    mutating func moveCaptured(to p: CGPoint) {
-        guard mode == .captured else { return }
-        cat.position = p
-        catBody.pos = p
-    }
-
-    /// Deselect: it drops, and it's not happy about it.
-    mutating func releaseCaptured() {
-        guard mode == .captured else { return }
-        angry = true
-        startFalling(velocity: .zero)
-    }
-
-    private mutating func respawn(_ world: World) {
-        let s = world.screen(containing: world.cursor) ?? world.screens.first
-        let top = (s?.visible.maxY ?? 800) - catShape.halfH
-        cat.position = CGPoint(x: world.cursor.x, y: top)
-        hp = 1
-        angry = true     // back, and grumpy
-        startFalling(velocity: CGVector(dx: 0, dy: -200))
     }
 
     // MARK: - The Dock is not a floor
@@ -3037,7 +2940,7 @@ struct Playground {
 
             let grounded: Bool
             switch mode {
-            case .held, .flying, .landing, .pinned, .captured, .erased: grounded = false
+            case .held, .flying, .landing, .pinned: grounded = false
             default: grounded = !inBox && catWindow == nil
             }
             // (Following your cursor into the Dock used to yeet it up and out. Now it stands on
@@ -3244,7 +3147,7 @@ struct Playground {
     private static func rideProp(_ p: inout Prop, world: World, last: [Int: CGRect], dt: CGFloat,
                                  launch: (CGVector, CGFloat, Bool) -> CGVector?) {
         guard let id = p.restingWindow else { return }
-        if id < 0 {   // resting on a drawing: fall if it's erased
+        if id < 0 {   // resting on a box rim: fall if it's gone
             if world.drawing(id) == nil { p.state = .flying; p.body.vel = .zero }
             return
         }
@@ -3275,7 +3178,7 @@ struct Playground {
 
     private var catCanBeHit: Bool {
         switch mode {
-        case .held, .flying, .landing, .pinned, .captured, .erased: return false
+        case .held, .flying, .landing, .pinned: return false
         default: return true
         }
     }
@@ -3289,7 +3192,7 @@ struct Playground {
 
             if catCanBeHit, catWindow != w.id, hits(cat.position) {
                 let v = Self.knock(Self.push(old, new, at: cat.position, dt: dt))
-                angry = true
+                if hypot(v.dx, v.dy) > Self.angryKnock { angry = true }   // a nudge doesn't upset it
                 startFalling(velocity: v)
                 userLaunched = true
                 events.append(.bonked)
@@ -3372,12 +3275,19 @@ struct Playground {
     }
 
     /// A bit harder than the window, with a hop, never a limp tap.
+    /// Soft bonk, soft launch; hard bonk, hard launch: the launch follows the window's speed
+    /// (more than proportionally, so a slam really yeets), plus a little hop that grows with it.
     static func knock(_ v: CGVector) -> CGVector {
-        var k = CGVector(dx: v.dx * 2.0, dy: v.dy * 2.0 + 650)
+        let speed = hypot(v.dx, v.dy)
+        let gain = 1.1 + 0.9 * min(1, speed / 1500)
+        var k = CGVector(dx: v.dx * gain, dy: v.dy * gain + 120 + min(480, speed * 0.35))
         let m = hypot(k.dx, k.dy)
-        if m < 1100, m > 0 { k = CGVector(dx: k.dx / m * 1100, dy: k.dy / m * 1100) }
+        if m < 240, m > 0 { k = CGVector(dx: k.dx / m * 240, dy: k.dy / m * 240) }   // always at least a hop
         return Physics.clampSpeed(k)
     }
+
+    /// A bonk this hard makes the cat cross (💢).
+    static let angryKnock: CGFloat = 1600
 }
 
 // MARK: - Reading in place

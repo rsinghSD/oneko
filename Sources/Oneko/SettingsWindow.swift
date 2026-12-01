@@ -187,7 +187,7 @@ final class GeneralPage: SettingsPage {
     private lazy var size = popup(Settings.Size.allCases.map(\.title), #selector(sizeChanged))
     private lazy var coat = popup([], #selector(coatChanged))
     private var coatIDs: [String] = []
-    private lazy var hat = popup(["Seasonal", "None", "Santa Hat", "Witch Hat", "Party Hat"], #selector(hatChanged))
+    private lazy var hat = popup(["Seasonal", "None"] + Hat.allCases.map(\.title), #selector(hatChanged))
     private lazy var paused = checkbox("Paused (curls up and sleeps)", #selector(pauseChanged))
     private lazy var weather = popup(["Your local weather (rain, thunder, sun, snow)", "Seasonal (snow in winter, leaves in autumn)",
                                       "Off", "Snow", "Falling Leaves", "Rain", "Thunderstorm", "Sunny"], #selector(weatherChanged))
@@ -202,7 +202,7 @@ final class GeneralPage: SettingsPage {
     }()
     private lazy var login = checkbox("Launch Oneko at login", #selector(loginChanged))
     private lazy var autoUpdate = checkbox("Check for updates once a day", #selector(autoUpdateChanged))
-    private static let hatKeys = ["auto", "none", "santa", "witch", "party"]
+    private static let hatKeys = ["auto", "none"] + Hat.allCases.map(\.rawValue)
 
     override init(nibName: NSNib.Name?, bundle: Bundle?) {
         super.init(nibName: nil, bundle: nil)
@@ -740,7 +740,6 @@ final class ToysPage: SettingsPage {
     private lazy var bowlCount = countField(max: Settings.maxBowls, #selector(bowlCountChanged))
     private lazy var bowlStepper = stepper(max: Settings.maxBowls, #selector(bowlStepped))
     private lazy var laser = checkbox("Laser pointer (follows your cursor)", #selector(laserChanged))
-    private lazy var toolbox = checkbox("Toolbox: Paint tools, gravity", #selector(toolboxChanged))
     private lazy var catnip = button("Give Catnip", #selector(catnipPressed))
 
     override init(nibName: NSNib.Name?, bundle: Bundle?) {
@@ -760,7 +759,6 @@ final class ToysPage: SettingsPage {
         note("Cats get hungry every 20–40 minutes. Click a bowl to fill it up and call every cat over to eat, hungry or not.")
         row("", laser)
         gap()
-        row("Mode", toolbox)
         gap()
         row("Treats", catnip)
         note("About 12 seconds of zoomies.")
@@ -785,8 +783,7 @@ final class ToysPage: SettingsPage {
         if bowlCount.currentEditor() == nil { bowlCount.integerValue = app.settings.bowlCount }
         bowlStepper.integerValue = app.settings.bowlCount
         laser.state = app.laserOn ? .on : .off
-        toolbox.state = app.toolbox != nil ? .on : .off
-        for c in [yarnCount, yarnStepper, bowlCount, bowlStepper, laser, toolbox, catnip] as [NSControl] {
+        for c in [yarnCount, yarnStepper, bowlCount, bowlStepper, laser, catnip] as [NSControl] {
             c.isEnabled = desk
         }
     }
@@ -801,7 +798,6 @@ final class ToysPage: SettingsPage {
     @objc private func bowlCountChanged() { let n = bowlCount.integerValue; typed(bowlCount) { app?.setBowlCount(n) } }
     @objc private func bowlStepped() { let n = bowlStepper.integerValue; fromStepper(bowlCount) { app?.setBowlCount(n) } }
     @objc private func laserChanged() { changed { app?.toggleLaser() } }
-    @objc private func toolboxChanged() { changed { app?.toggleToolbox() } }
     @objc private func catnipPressed() { app?.giveCatnip() }
 }
 

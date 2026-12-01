@@ -140,7 +140,6 @@ final class CatRig {
     private var angerShown = false
     private var lastPose: CatPose?
     private var lastImage: CGImage?
-    private var lastAnchor: CGPoint?
 
     init() {
         layer.actions = ["position": NSNull(), "bounds": NSNull(), "sublayers": NSNull()]
@@ -150,6 +149,7 @@ final class CatRig {
         eat.contents = PixelArt.eating.image
         clip.isHidden = true
         hat.isHidden = true
+        hat.anchorPoint = CGPoint(x: 0.5, y: 0)   // the brim's bottom-centre
         sprite.addSublayer(hat)
         clip.contents = PixelArt.clip.image
         boxBack.contents = PixelArt.boxBack.image
@@ -159,13 +159,11 @@ final class CatRig {
         setScale(1)
     }
 
-    var hasHat: Bool { hatArt != nil }
-
     /// A seasonal (or chosen) hat; nil for none.
     func setHat(_ art: Art?) {
         hatArt = art
         hat.contents = art?.image
-        hat.isHidden = art == nil
+        hat.isHidden = true   // shown by the next render, once it sits on this frame's head
         lastPose = nil
         if let a = art { hat.bounds = CGRect(x: 0, y: 0, width: CGFloat(a.width) * scale, height: CGFloat(a.height) * scale) }
     }
@@ -191,14 +189,15 @@ final class CatRig {
 
     /// Returns false when nothing changed (nothing was sent to the screen).
     @discardableResult
-    func render(_ pose: CatPose, image: CGImage?, hatAnchor: CGPoint? = nil) -> Bool {
-        if pose == lastPose && image === lastImage && hatAnchor == lastAnchor { return false }   // sitting still
+    func render(_ pose: CatPose, image: CGImage?) -> Bool {
+        if pose == lastPose && image === lastImage { return false }   // sitting still
         lastPose = pose
         lastImage = image
-        lastAnchor = hatAnchor
-        if let a = hatAnchor, let art = hatArt {
-            // Anchor is in sprite pixels from the top-left; the hat's bottom sits on the head.
-            hat.position = CGPoint(x: a.x * scale, y: spriteSize - a.y * scale + CGFloat(art.height) * scale / 2 - 2 * scale)
+        if hatArt != nil {
+            // The brim sits on the crown of this frame's head, tilted and mirrored with it.
+            let f = SpriteSheet.hatFit(pose.sprite, frame: pose.frame)
+            hat.position = CGPoint(x: f.x * scale, y: spriteSize - f.y * scale)
+            hat.setAffineTransform(CGAffineTransform(rotationAngle: -f.tilt * .pi / 180).scaledBy(x: f.flip ? -1 : 1, y: 1))
             hat.isHidden = false
         } else {
             hat.isHidden = true
@@ -217,7 +216,6 @@ final class CatRig {
         boxFront.contents = shut ? PixelArt.boxClosed.image : PixelArt.boxFront.image
         boxFront.setAffineTransform(CGAffineTransform(rotationAngle: pose.rattle))
         sprite.isHidden = shut
-        sprite.opacity = Float(pose.opacity)   // fades as it's erased
         clip.isHidden = !pose.clipped
 
         bone.isHidden = !pose.carryingBone
@@ -308,8 +306,8 @@ final class CatWindow: OverlayPanel {
         rig.layer.position = CGPoint(x: side / 2, y: side / 2)
     }
 
-    func render(_ pose: CatPose, image: CGImage?, hatAnchor: CGPoint? = nil) {
-        rig.render(pose, image: image, hatAnchor: hatAnchor)
+    func render(_ pose: CatPose, image: CGImage?) {
+        rig.render(pose, image: image)
         place(pose.center)
     }
 

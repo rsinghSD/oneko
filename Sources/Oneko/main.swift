@@ -109,13 +109,13 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-art"), i + 1 < Command
     draw(PixelArt.heart.image, 112, 50, 7, 6)
     draw(PixelArt.bone.image, 124, 50, 16, 7)
     draw(PixelArt.eating.image, 144, 50, PixelArt.eating.width, PixelArt.eating.height)
-    // Hats on cats (using the head anchor), yarn, laser dot.
-    for (i, hat) in [PixelArt.santaHat, PixelArt.witchHat, PixelArt.partyHat].enumerated() {
+    // Hats on cats (on the crown of each frame), yarn, laser dot.
+    for (i, hat) in [Hat.santa, .witch, .party].enumerated() {
         let x0 = 150 + i * 40, y0 = 38
         let pose: SpriteName = i == 1 ? .E : .idle
         draw(sprites.image(for: pose, frame: 0), x0, y0, 32, 32)
-        let a = sprites.headAnchor(pose, frame: 0)
-        draw(hat.image, x0 + Int(a.x) - hat.width / 2, y0 + 32 - Int(a.y) - 2, hat.width, hat.height)
+        let f = SpriteSheet.hatFit(pose, frame: 0)
+        draw(hat.art.image, x0 + Int(f.x) - hat.art.width / 2, y0 + 32 - Int(f.y), hat.art.width, hat.art.height)
     }
     draw(PixelArt.yarn.image, 280, 44, 12, 12)
     draw(PixelArt.laserDot.image, 300, 48, 6, 6)
@@ -129,35 +129,6 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-art"), i + 1 < Command
     }
     let out = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])
     try? out?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
-    exit(0)
-}
-
-// Dev helper: `Oneko --export-toolbar out.png` renders the Toolbox panel.
-if let i = CommandLine.arguments.firstIndex(of: "--export-toolbar"), i + 1 < CommandLine.arguments.count {
-    _ = NSApplication.shared
-    NSApp.appearance = NSAppearance(named: .darkAqua)
-    let bar = ToolbarPanel()
-    bar.setTool(.pencil)
-    bar.setColor(RGBA(r: 255, g: 0, b: 0))
-    if let v = bar.contentView {
-        v.layoutSubtreeIfNeeded()
-        let container = NSView(frame: v.bounds)
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor(white: 0.12, alpha: 1).cgColor
-        if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-            v.cacheDisplay(in: v.bounds, to: rep)
-            let img = NSImage(size: v.bounds.size)
-            img.lockFocus()
-            NSColor(white: 0.12, alpha: 1).setFill()
-            NSRect(origin: .zero, size: v.bounds.size).fill()
-            rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
-            img.unlockFocus()
-            if let tiff = img.tiffRepresentation, let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                try? out.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
-            }
-        }
-        print("toolbar content size:", v.bounds.size)
-    }
     exit(0)
 }
 
@@ -182,6 +153,37 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-about"), i + 1 < Comma
         }
         print("about size:", v.bounds.size)
     }
+    exit(0)
+}
+
+// Dev helper: `Oneko --export-hats dir` renders, through the real CatRig, every pose in a Santa
+// hat (poses.png) and every hat on the sitting cat (hats.png), 4×.
+if let i = CommandLine.arguments.firstIndex(of: "--export-hats"), i + 1 < CommandLine.arguments.count {
+    let dir = CommandLine.arguments[i + 1], z = 4, cell = 48
+    func sheet(_ items: [(SpriteName, Int, Hat)], cols: Int, to name: String) {
+        let rows = (items.count + cols - 1) / cols
+        let ctx = CGContext(data: nil, width: cols * cell * z, height: rows * cell * z, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.interpolationQuality = .none
+        ctx.setFillColor(CGColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+        for (n, (s, f, hat)) in items.enumerated() {
+            let rig = CatRig()
+            rig.setScale(z)
+            rig.setHat(hat.art)
+            rig.render(CatPose(sprite: s, frame: f, center: .zero, angle: 0, squash: 1, angry: false, inBox: false, carryingBone: false),
+                       image: sprites.image(for: s, frame: f))
+            ctx.saveGState()
+            ctx.translateBy(x: CGFloat((n % cols) * cell * z) + CGFloat(cell * z) / 2 - rig.side / 2,
+                            y: CGFloat(ctx.height - (n / cols + 1) * cell * z) + CGFloat(cell * z) / 2 - rig.side / 2 - CGFloat(4 * z))
+            rig.layer.render(in: ctx)
+            ctx.restoreGState()
+        }
+        try? NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: dir + "/" + name))
+    }
+    sheet(SpriteName.allCases.flatMap { s in s.frames.indices.map { (s, $0, Hat.santa) } }, cols: 8, to: "poses.png")
+    sheet(Hat.allCases.map { (SpriteName.idle, 0, $0) }, cols: 9, to: "hats.png")
     exit(0)
 }
 
@@ -233,6 +235,37 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-coats"), i + 1 < Comma
     exit(0)
 }
 
+// Dev helper: `Oneko --export-howto dir` renders the How to Play window (light mode).
+if let i = CommandLine.arguments.firstIndex(of: "--export-howto"), i + 1 < CommandLine.arguments.count {
+    _ = NSApplication.shared
+    let delegate = AppDelegate(sprites: sprites)
+    for dark in [false] {
+        NSApp.appearance = NSAppearance(named: .aqua)
+        let w = WelcomeWindow(app: delegate, sprites: sprites, hat: Hat.mitre.art)
+        guard let v = w.contentView else { continue }
+        v.layoutSubtreeIfNeeded()
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        let img = NSImage(size: v.bounds.size)
+        img.lockFocus()
+        (dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+        NSRect(origin: .zero, size: v.bounds.size).fill()
+        rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
+        // cacheDisplay skips the stage's layers (the cat): draw them in place.
+        if let stage = v.subviews.flatMap({ $0.subviews }).first(where: { $0 is HowToStage }), let c = NSGraphicsContext.current?.cgContext {
+            let o = stage.convert(NSPoint.zero, to: v)
+            c.saveGState(); c.translateBy(x: o.x, y: o.y); c.interpolationQuality = .none
+            stage.layer?.render(in: c)
+            c.restoreGState()
+        }
+        img.unlockFocus()
+        if let tiff = img.tiffRepresentation, let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? out.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1] + "/howto-\(dark ? "dark" : "light").png"))
+        }
+    }
+    exit(0)
+}
+
 // Dev helper: `Oneko --export-settings dir` renders every Settings tab (light mode).
 if let i = CommandLine.arguments.firstIndex(of: "--export-settings"), i + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared
@@ -261,51 +294,39 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-settings"), i + 1 < Co
     exit(0)
 }
 
-// Dev helper: `Oneko --export-iconset Dir.iconset` draws the app icon at every size:
-// Neko peeking out of its box on a night-sky rounded square, pixel-sharp.
+// Dev helper: `Oneko --snapshot-weather rain out.png` shows the real weather window on the main
+// display for 5 seconds and captures it (its own window: no screen-recording permission needed).
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot-weather"), i + 2 < CommandLine.arguments.count,
+   let weather = SeasonOverlay.Weather(rawValue: CommandLine.arguments[i + 1]), let screen = NSScreen.main {
+    _ = NSApplication.shared
+    NSApp.setActivationPolicy(.accessory)
+    let w = SeasonWindow(frame: screen.frame, weather: weather)
+    if weather == .thunder { DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { w.strike() } }
+    RunLoop.main.run(until: Date().addingTimeInterval(5))
+    if let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming, .nominalResolution]),
+       let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 2]))
+        print("captured", img.width, "x", img.height)
+    } else { print("capture failed") }
+    exit(0)
+}
+
+// Dev helper: `Oneko --export-banner out.png` draws the 1280×640 banner (social preview).
+if let i = CommandLine.arguments.firstIndex(of: "--export-banner"), i + 1 < CommandLine.arguments.count {
+    if let img = AppIcon.banner(sprites: sprites, title: "Oneko", subtitle: "cat follow mouse (real)"),
+       let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    }
+    exit(0)
+}
+
+// Dev helper: `Oneko --export-iconset Dir.iconset` draws the app icon (AppIcon.swift) at every size.
 if let i = CommandLine.arguments.firstIndex(of: "--export-iconset"), i + 1 < CommandLine.arguments.count {
     let dir = CommandLine.arguments[i + 1]
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-    func icon(_ px: Int) -> CGImage? {
-        let s = CGFloat(px)
-        guard let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        // macOS icon grid: the rounded square fills ~80% with room for its shadow.
-        let body = CGRect(x: s * 0.098, y: s * 0.088, width: s * 0.804, height: s * 0.804)
-        let path = CGPath(roundedRect: body, cornerWidth: body.width * 0.225, cornerHeight: body.width * 0.225, transform: nil)
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.012), blur: s * 0.03,
-                      color: CGColor(gray: 0, alpha: 0.35))
-        ctx.addPath(path); ctx.setFillColor(CGColor(red: 0.3, green: 0.25, blue: 0.7, alpha: 1)); ctx.fillPath()
-        ctx.restoreGState()
-        ctx.saveGState()
-        ctx.addPath(path); ctx.clip()
-        let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
-            CGColor(red: 0.47, green: 0.55, blue: 1.0, alpha: 1), CGColor(red: 0.27, green: 0.21, blue: 0.62, alpha: 1),
-        ] as CFArray, locations: [0, 1])!
-        ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: body.maxY), end: CGPoint(x: 0, y: body.minY), options: [])
-        // A few pixel stars.
-        ctx.setFillColor(CGColor(gray: 1, alpha: 0.85))
-        let star = max(1, (s * 0.018).rounded())
-        for (fx, fy) in [(0.24, 0.78), (0.70, 0.83), (0.82, 0.66), (0.34, 0.64), (0.58, 0.72)] {
-            ctx.fill(CGRect(x: (body.minX + body.width * fx).rounded(), y: (body.minY + body.height * fy).rounded(), width: star, height: star))
-        }
-        // The cat in its box: 32×32 pixel art, scaled up crisply.
-        ctx.interpolationQuality = .none
-        let art = (body.width * 0.78 / 32).rounded(.down) >= 1 ? (body.width * 0.78 / 32).rounded(.down) * 32 : body.width * 0.78
-        let r = CGRect(x: (s - art) / 2, y: body.minY + body.height * 0.06, width: art, height: art)
-        ctx.draw(PixelArt.boxBack.image, in: r)
-        if let cat = sprites.image(for: .idle, frame: 0) {
-            ctx.draw(cat, in: r.offsetBy(dx: -art * 2 / 32, dy: art * 7 / 32))   // tail tucked inside the box
-        }
-        ctx.draw(PixelArt.boxFront.image, in: r)
-        ctx.restoreGState()
-        return ctx.makeImage()
-    }
     for (name, px) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 64), ("128x128", 128),
                        ("128x128@2x", 256), ("256x256", 256), ("256x256@2x", 512), ("512x512", 512), ("512x512@2x", 1024)] {
-        if let img = icon(px), let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) {
+        if let img = AppIcon.image(sprites: sprites, px: px), let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: "\(dir)/icon_\(name).png"))
         }
     }

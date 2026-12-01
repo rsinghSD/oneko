@@ -51,7 +51,7 @@ struct World {
     /// Your actual cursor, when `cursor` is something else (bones come back to you).
     var pointer: CGPoint? = nil
     var frontmostPID: Int32 = 0
-    /// Toolbox drawings (solid ones are physical).
+    /// Extra solid outlines (box rims in a stack).
     var drawings: [Drawing] = []
 
     func drawing(_ id: Int) -> Drawing? { drawings.first { $0.id == id } }
@@ -308,5 +308,38 @@ enum Physics {
             return .rested(onWindow: id, impact: 0)
         }
         return nil
+    }
+}
+
+/// A solid outline in the world that things land on and bounce off (the rims of stacked boxes).
+struct Drawing: Equatable {
+    enum Kind: Equatable { case line, polygon }
+
+    /// Negative, so physics can tell these from window ids.
+    var id: Int
+    var kind: Kind
+    /// Outline in global y-up points.
+    var points: [CGPoint]
+    var closed: Bool
+    var color: RGBA
+    var width: CGFloat = 3
+
+    var solid: Bool { true }
+
+    var segments: [(CGPoint, CGPoint)] {
+        guard points.count >= 2 else { return [] }
+        var s = zip(points, points.dropFirst()).map { ($0, $1) }
+        if closed, let f = points.first, let l = points.last { s.append((l, f)) }
+        return s
+    }
+}
+
+enum Geometry {
+    static func distance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let abx = b.x - a.x, aby = b.y - a.y
+        let len2 = abx * abx + aby * aby
+        guard len2 > 0 else { return hypot(p.x - a.x, p.y - a.y) }
+        let t = max(0, min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2))
+        return hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby))
     }
 }

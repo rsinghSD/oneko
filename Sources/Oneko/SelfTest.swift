@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Headless checks of the state machine: `Oneko --selftest`.
@@ -107,7 +108,7 @@ enum SelfTest {
         check(Settings.Speed.zoomies.rawValue == 2 * 24, "zoomies is twice as fast as before (48 pt/tick)")
 
         playgroundChecks(check)
-        toolboxChecks(check)
+        surfaceChecks(check)
         touchBarChecks(check)
         extrasChecks(check)
         displayChecks(check)
@@ -686,8 +687,76 @@ extension StepResult {
 }
 
 extension SelfTest {
-    /// Toolbox mode: Paint drawings as solid shapes, and what the tools do to Neko.
-    static func toolboxChecks(_ check: (Bool, String) -> Void) {
+    /// How to Play: doing each thing to the stage cat ticks its lesson.
+    static func howToPlayChecks(_ check: (Bool, String) -> Void, sheet: SpriteSheet) {
+        let stage = HowToStage(sprites: sheet, hat: Hat.santa.art, scale: 2)
+        var got: [String] = []
+        stage.onLesson = { if !got.contains($0) { got.append($0) } }
+        stage.run(seconds: 2)
+        var c = stage.catCenter
+        stage.press(at: c, time: 0); stage.release(at: c, time: 0.05, clicks: 1)
+        stage.run(seconds: 0.5)
+        check(got.contains("pet"), "How to Play: clicking the stage cat pets it (\(got))")
+        c = stage.catCenter
+        stage.press(at: c, time: 1); stage.release(at: c, time: 1.05, clicks: 2)
+        stage.run(seconds: 0.5)
+        check(got.contains("stay"), "...double-clicking makes it stay")
+        c = stage.catCenter
+        stage.press(at: c, time: 2); stage.release(at: c, time: 2.05, clicks: 2)
+        stage.run(seconds: 0.5)
+        check(got.contains("wake"), "...and double-clicking again wakes it")
+        c = stage.catCenter
+        stage.press(at: c, time: 3)
+        for k in 1...6 { stage.drag(to: CGPoint(x: c.x + CGFloat(k) * 25, y: c.y + CGFloat(k) * 12), time: 3 + Double(k) * 0.016) }
+        stage.release(at: CGPoint(x: c.x + 160, y: c.y + 80), time: 3.11, clicks: 1)
+        stage.run(seconds: 0.2)
+        check(got.contains("throw"), "...a flick throws it")
+        stage.run(seconds: 4)
+        c = stage.catCenter
+        stage.secondaryClick(at: c)
+        stage.run(seconds: 0.2)
+        check(got.contains("clip"), "...and a right-click clips it")
+        var renamed = false
+        stage.onRename = { renamed = true }
+        stage.press(at: stage.catCenter, time: 9, option: true)
+        check(renamed, "...and Option-click asks for a name")
+        check(Set(WelcomeWindow.lessons.map(\.id)).count == WelcomeWindow.lessons.count, "every How to Play lesson has its own id")
+    }
+}
+
+extension SelfTest {
+    /// Seasonal hats: the dates they come out, and that every day has at most one.
+    static func hatCalendarChecks(_ check: (Bool, String) -> Void) {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func on(_ y: Int, _ m: Int, _ d: Int) -> Hat? {
+            HatCalendar.hat(on: utc.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!, calendar: utc)
+        }
+        check(HatCalendar.label(HatCalendar.easter(2026)) == "2026-04-05" && HatCalendar.label(HatCalendar.easter(2027)) == "2027-03-28"
+              && HatCalendar.label(HatCalendar.easter(2038)) == "2038-04-25", "Easter: 5 Apr 2026, 28 Mar 2027, 25 Apr 2038")
+        check(on(2026, 2, 15) == .jester && on(2026, 2, 16) == .jester && on(2026, 2, 18) == nil && on(2027, 2, 6) == .lunar,
+              "Carnival 2026 is 15–17 Feb (the jester hat); Lunar New Year 2027 is 6 Feb")
+        check(on(2027, 2, 7) == .jester && on(2027, 2, 9) == .jester, "...and 7–9 Feb in 2027")
+        check(on(2026, 2, 17) == .lunar, "Lunar New Year (one day) beats Carnival Tuesday on 17 Feb 2026")
+        check(on(2026, 4, 3) == .bunny && on(2026, 4, 6) == .bunny && on(2026, 4, 7) == nil, "bunny ears Good Friday to Easter Monday")
+        check(on(2025, 4, 26) == .kingsday && on(2025, 4, 27) == nil && on(2026, 4, 27) == .kingsday,
+              "Koningsdag moves to Saturday 26 Apr when the 27th is a Sunday (2025)")
+        check(on(2026, 5, 10) == .flowers && on(2026, 6, 21) == .cap && on(2026, 11, 26) == .pilgrim,
+              "Mother's Day 10 May, Father's Day 21 Jun, Thanksgiving 26 Nov 2026")
+        check(on(2026, 5, 24) == .dove && on(2026, 5, 25) == .dove, "Pinksteren 24–25 May 2026")
+        check(on(2027, 10, 29) == .diwali && on(2027, 10, 30) == .witch, "Diwali (a single day) beats the witch-hat season")
+        check(on(2026, 12, 1) == .mitre && on(2026, 12, 5) == .mitre && on(2026, 12, 6) == .santa && on(2026, 12, 30) == .santa,
+              "the mitre 1–5 Dec, then Santa 6–30 Dec")
+        check(on(2026, 12, 31) == .party && on(2027, 1, 2) == .party && on(2027, 1, 3) == nil, "the party hat 31 Dec – 2 Jan")
+        check(on(2026, 3, 21) == .eid && on(2026, 5, 27) == .eid && on(2026, 7, 1) == nil, "both Eids, and nothing on an ordinary day")
+        let hats = Set((0..<366).compactMap { HatCalendar.hat(on: utc.date(byAdding: .day, value: $0, to: utc.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 12))!)!, calendar: utc) })
+        check(hats == Set(Hat.allCases), "every hat comes out at least once in 2026 (\(hats.count) of \(Hat.allCases.count))")
+    }
+}
+
+extension SelfTest {
+    /// Solid outlines (box rims) as surfaces, and gravity mode (the Touch Bar cat walks with it).
+    static func surfaceChecks(_ check: (Bool, String) -> Void) {
         let scr = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
                              visible: CGRect(x: 0, y: 60, width: 1440, height: 815))
         func world(_ cursor: CGPoint, _ drawings: [Drawing] = []) -> World {
@@ -702,7 +771,7 @@ extension SelfTest {
             p.mouseUp(at: CGPoint(x: pt.x + 6, y: pt.y), time: 0.5)
         }
 
-        // 1. A drawn line catches a falling cat; erase the line and it falls.
+        // 1. A solid line catches a falling cat; take the line away and it falls.
         let shelf = Drawing(id: -2, kind: .line, points: [CGPoint(x: 300, y: 400), CGPoint(x: 800, y: 400)],
                             closed: false, color: RGBA(r: 0, g: 0, b: 0))
         var a = Playground(position: CGPoint(x: 500, y: 650))
@@ -713,11 +782,11 @@ extension SelfTest {
             if case .landing = a.mode { break }
         }
         let feet = a.cat.position.y - 16 + 3
-        check(abs(feet - 400) < 4, "a Pencil line catches a falling cat (feet at \(Int(feet)))")
+        check(abs(feet - 400) < 4, "a solid line catches a falling cat (feet at \(Int(feet)))")
         for _ in 0..<30 { a.physics(dt: 1.0 / 60, world: world(.zero, [shelf])) }
         a.updateWindows(world(.zero, [shelf]), dt: 0.1)
         a.updateWindows(world(.zero, []), dt: 0.1)
-        check(a.mode == .flying, "erase the line and the cat falls")
+        check(a.mode == .flying, "take the line away and the cat falls")
 
         // 2. A steep line is a wall: a cat thrown at it bounces back.
         let wall = Drawing(id: -3, kind: .line, points: [CGPoint(x: 700, y: 100), CGPoint(x: 700, y: 800)],
@@ -732,34 +801,9 @@ extension SelfTest {
             b.physics(dt: 1.0 / 60, world: world(.zero, [wall]))
             if b.catBody.vel.dx < 0 { bounced = true; break }
         }
-        check(bounced && b.cat.position.x < 700, "a drawn wall bounces a thrown cat back")
+        check(bounced && b.cat.position.x < 700, "a steep line bounces a thrown cat back")
 
-        // 3. Drawing a line right through the cat knocks it away.
-        var c = Playground(position: CGPoint(x: 500, y: 500))
-        quiet(&c)
-        c.drawingAdded(Drawing(id: -4, kind: .line, points: [CGPoint(x: 400, y: 495), CGPoint(x: 600, y: 495)],
-                               closed: false, color: RGBA(r: 0, g: 0, b: 0)))
-        check(c.mode == .flying && c.catBody.vel.dy > 1000, "drawing a line through the cat launches it")
-
-        // 4. Toolbox mode is peaceful: an angry cat sits it off and never charges you.
-        var d = Playground(position: CGPoint(x: 300, y: 300))
-        quiet(&d)
-        d.painted()
-        check(d.catPose.angry, "painting the cat annoys it (💢)")
-        for _ in 0..<40 { d.tick10(world: world(CGPoint(x: 900, y: 600))) }
-        check(!d.catPose.angry && d.mode == .chasing, "...then it calms down and just follows you again")
-
-        // 5. Petting an angry cat calms it straight away.
-        var e = Playground(position: CGPoint(x: 300, y: 300))
-        quiet(&e)
-        e.painted()
-        e.tick10(world: world(CGPoint(x: 300, y: 300)))
-        let wasMad = e.catPose.angry
-        e.mouseDown(on: .cat, at: e.cat.position, time: 0)
-        e.mouseUp(at: e.cat.position, time: 0.05)
-        check(wasMad && !e.catPose.angry, "petting a mad cat removes its 💢")
-
-        // G. Toolbox gravity: Neko falls and walks along the ground to the cursor; it can't fly.
+        // G. Gravity mode (the Touch Bar): Neko falls and walks along the ground to the cursor; it can't fly.
         func run(_ p: inout Playground, _ w: World, seconds: Double) {
             for i in 0..<Int(seconds * 60) {
                 p.physics(dt: 1.0 / 60, world: w)
@@ -776,7 +820,7 @@ extension SelfTest {
               "gravity Neko walks along the floor under a cursor it can't reach (\(Int(gw.cat.position.x)), \(Int(gw.cat.position.y)))")
         check(!gw.needsPhysics, "...and stops using physics once it's waiting there")
 
-        // Draw it a ramp and it walks up.
+        // Give it a ramp and it walks up.
         let ramp = Drawing(id: -10, kind: .line, points: [CGPoint(x: 300, y: 50), CGPoint(x: 800, y: 350)],
                            closed: false, color: RGBA(r: 0, g: 0, b: 0))
         var gr = Playground(position: CGPoint(x: 150, y: 80))
@@ -784,12 +828,12 @@ extension SelfTest {
         gr.gravityMode = true
         gr.cat.speed = 10
         run(&gr, world(CGPoint(x: 780, y: 420), [ramp]), seconds: 12)
-        check(gr.cat.position.x > 700 && gr.cat.position.y > 300, "draw a ramp and it walks up it (\(Int(gr.cat.position.x)), \(Int(gr.cat.position.y)))")
+        check(gr.cat.position.x > 700 && gr.cat.position.y > 300, "on a ramp it walks up it (\(Int(gr.cat.position.x)), \(Int(gr.cat.position.y)))")
 
-        // Erase the ramp under it and it drops.
+        // Take the ramp away under it and it drops.
         gr.groundChanged()
         run(&gr, world(CGPoint(x: 780, y: 420)), seconds: 2)
-        check(abs(gr.cat.position.y - (60 + 13)) < 1, "erase what it's standing on and it falls to the ground")
+        check(abs(gr.cat.position.y - (60 + 13)) < 1, "take away what it's standing on and it falls to the ground")
 
         // A steep line is a wall it can't walk through.
         let wall2 = Drawing(id: -11, kind: .line, points: [CGPoint(x: 600, y: 40), CGPoint(x: 600, y: 400)],
@@ -799,37 +843,14 @@ extension SelfTest {
         gx.gravityMode = true
         gx.cat.speed = 10
         run(&gx, world(CGPoint(x: 1000, y: 100), [wall2]), seconds: 8)
-        check(gx.cat.position.x < 600, "a drawn wall blocks it (x=\(Int(gx.cat.position.x)))")
+        check(gx.cat.position.x < 600, "a steep line blocks it (x=\(Int(gx.cat.position.x)))")
 
-        // 6. Eraser: rubbing fades the cat out; fully erased it scores big and respawns furious.
-        var f = Playground(position: CGPoint(x: 600, y: 500))
-        quiet(&f)
-        var rubs = 0
-        while rubs < 40 {
-            if case .erased = f.mode { break }
-            f.erase(at: f.cat.position, radius: 10)
-            rubs += 1
-        }
-        check(f.catPose.opacity == 0, "rubbing it out with the Eraser fades it away (\(rubs) rubs)")
-        for _ in 0..<25 { f.tick10(world: world(CGPoint(x: 700, y: 400))) }
-        check(f.mode == .flying && f.catPose.opacity == 1, "...then it respawns from the top")
-
-        // 7. Select around the cat captures it; drag moves it; deselect drops it.
-        var g = Playground(position: CGPoint(x: 600, y: 500))
-        quiet(&g)
-        g.capture()
-        g.moveCaptured(to: CGPoint(x: 700, y: 600))
-        for _ in 0..<60 { g.physics(dt: 1.0 / 60, world: world(.zero)) }
-        check(g.mode == .captured && g.cat.position == CGPoint(x: 700, y: 600), "a selection grabs the cat and moves it")
-        g.releaseCaptured()
-        check(g.mode == .flying, "deselecting drops it")
-
-        // 8. Magnifier: a giant cat grows from its feet.
+        // A bigger cat grows from its feet.
         var h = Playground(position: CGPoint(x: 600, y: 300))
         quiet(&h)
         let feetBefore = h.cat.position.y - 13
         h.setCatSize(3)
-        check(h.catScale == 3 && abs((h.cat.position.y - 39) - feetBefore) < 0.01, "the Magnifier makes it 3× bigger, feet planted")
+        check(h.catScale == 3 && abs((h.cat.position.y - 39) - feetBefore) < 0.01, "a 3× cat grows from its feet")
     }
 }
 
@@ -1286,7 +1307,7 @@ extension SelfTest {
             c[0].launch(at: CGPoint(x: 400, y: 400), velocity: CGVector(dx: throwSpeed, dy: 100))
             for _ in 0..<60 {
                 c[0].physics(dt: 1.0 / 60, world: world(.zero))
-                if !CatCollisions.bump(flyers: [0], count: 2, skipFirst: false, style: style) { k, f in f(&c[k]) }.isEmpty {
+                if !CatCollisions.bump(flyers: [0], count: 2, skipFirst: false, style: style, { k, f in f(&c[k]) }).isEmpty {
                     return hypot(c[1].catBody.vel.dx, c[1].catBody.vel.dy)
                 }
             }
@@ -1377,9 +1398,57 @@ extension SelfTest {
         check(RGBA(hex: "F5A142") == RGBA(r: 245, g: 161, b: 66) && RGBA(r: 1, g: 2, b: 3).hex == "010203",
               "coat colours save and load as hex")
 
-        // Hats sit on top of the head.
-        let a1 = sheet.headAnchor(.idle, frame: 0)
-        check(abs(a1.x - 16) < 2 && a1.y >= 3 && a1.y <= 5, "the hat anchor is the top of the sitting cat's head (\(a1))")
+        // Animated coats: 8 different phases; everything else stays put.
+        func coat(_ p: CoatPattern) -> SpriteSheet {
+            let (o, f, ac, a2) = p.suggested
+            return sheet.recolored(Skin(id: Skin.paintedID, title: "", outline: o, fill: f, accent: ac, pattern: p, accent2: a2))
+        }
+        func cellBytes(_ img: CGImage?) -> Data? { img?.dataProvider?.data as Data? }
+        let moving = CoatPattern.allCases.filter(\.animated)
+        let differ = moving.allSatisfy { p in
+            let sh = coat(p)
+            let frames = (0..<SpriteSheet.phases).map { ph -> Data? in SpriteSheet.phase = ph; return cellBytes(sh.image(for: .E, frame: 0)) }
+            return sh.isAnimated && Set(frames.compactMap { $0 }).count >= 6
+        }
+        SpriteSheet.phase = 0
+        check(moving.count == 5 && differ, "Galaxy, Nebula, Aurora, Meteor Shower and On Fire animate (at least 6 of 8 phases differ)")
+        check(!coat(.tabby).isAnimated && !coat(.spots).isAnimated && !coat(.socks).isAnimated, "...and the other coats don't")
+        let fire = coat(.fire), classicIdle = sheet.rgbaPixels
+        var tips = 0
+        for y in 96..<128 { for x in 96..<128 where classicIdle[(y * 256 + x) * 4 + 3] == 0 && fire.rgbaPixels[(y * 256 + x) * 4 + 3] > 0 { tips += 1 } }
+        check(tips > 0, "On Fire's flames lick up past the outline (\(tips) px on the sitting cat)")
+        let socks = coat(.socks).rgbaPixels
+        let nose = (13...14).contains { y in (15...17).contains { x in socks[((96 + y) * 256 + 96 + x) * 4] == 255 && socks[((96 + y) * 256 + 96 + x) * 4 + 1] == 255 } }
+        check(nose, "Socks has a white nose spot on the sitting cat")
+
+        // Hats sit on the crown of every frame, never on an ear tip, and fit the cat's window.
+        let fits = SpriteName.allCases.flatMap { n in n.frames.indices.map { SpriteSheet.hatFit(n, frame: $0) } }
+        check(fits.count == 32 && fits.allSatisfy { $0.x > 4 && $0.x < 28 && $0.y >= 6 && $0.y <= 17 },
+              "every one of the 32 frames has a hat spot on its head")
+        let idleFit = SpriteSheet.hatFit(.idle, frame: 0)
+        check(idleFit.x == 16 && idleFit.y == 8 && !idleFit.flip, "the sitting cat's hat sits between its ears")
+        check(SpriteSheet.hatFit(.W, frame: 0).flip && !SpriteSheet.hatFit(.E, frame: 0).flip, "facing west, the hat is mirrored")
+        let tallest = Hat.allCases.map { $0.art.height }.max() ?? 0
+        check(fits.allSatisfy { $0.y - CGFloat(tallest) > -16 }, "even the tallest hat (\(tallest) px) stays inside the cat's window")
+        hatCalendarChecks(check)
+
+        // Window bonks: a nudge is a hop, a slam is a yeet.
+        let nudgeK = Playground.knock(CGVector(dx: 150, dy: 0)), slamK = Playground.knock(CGVector(dx: 2500, dy: 0))
+        let nudgeSpeed = hypot(nudgeK.dx, nudgeK.dy), slamSpeed = hypot(slamK.dx, slamK.dy)
+        check(nudgeSpeed < 600 && slamSpeed > 3 * nudgeSpeed && slamSpeed > Playground.angryKnock,
+              "a soft window bonk is a little hop (\(Int(nudgeSpeed)) pt/s), a hard one a yeet (\(Int(slamSpeed)) pt/s)")
+        howToPlayChecks(check, sheet: sheet)
+
+        // Lightning runs from the top of the display to the bottom.
+        let bolt = SeasonWindow.boltImage(width: 1440, height: 900, seed: 7)
+        var boltPx = [UInt8](repeating: 0, count: bolt.width * bolt.height * 4)
+        boltPx.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: bolt.width, height: bolt.height, bitsPerComponent: 8, bytesPerRow: bolt.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(bolt, in: CGRect(x: 0, y: 0, width: bolt.width, height: bolt.height))
+        }
+        func rowLit(_ y: Int) -> Bool { (0..<bolt.width).contains { boltPx[(y * bolt.width + $0) * 4 + 3] == 255 } }
+        check(bolt.width == 480 && rowLit(0) && rowLit(bolt.height - 1), "a lightning bolt reaches from the top of the display to the bottom")
 
         // Stats.
         let suite = "local.oneko.selftest.stats"
