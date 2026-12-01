@@ -154,11 +154,9 @@ final class LiveWeather {
 /// A full-display, click-through overlay with the emitter (and, in a storm, the lightning).
 final class SeasonWindow: NSPanel {
     private let emitter = CAEmitterLayer()
-    /// Rain: little splashes kicked up along the bottom edge.
-    private let splash = CAEmitterLayer()
     /// A one-off burst over the whole display when the weather starts, so it doesn't begin empty.
     private let prefill = CAEmitterLayer()
-    private static let prefillSeconds: Float = 0.15
+    private static let prefillSeconds: CFTimeInterval = 0.15
     private let flash = CALayer()
     private let bolt = CALayer()
 
@@ -193,17 +191,7 @@ final class SeasonWindow: NSPanel {
         case .snow: emitter.emitterCells = Self.flakes(height: h)
         case .leaves: emitter.emitterCells = Self.leaves(height: h)
         case .rain, .thunder:
-            let rate = (weather == .thunder ? 90 : 45) * wide
-            emitter.emitterCells = [Self.drop(rate: rate, fast: weather == .thunder, height: h)]
-            // Splashes where the drops land: a second emitter along the bottom edge.
-            splash.frame = view.bounds
-            splash.emitterShape = .line
-            splash.emitterPosition = CGPoint(x: frame.width / 2, y: 2)
-            splash.emitterSize = CGSize(width: frame.width, height: 1)
-            splash.renderMode = .unordered
-            splash.contentsScale = scale
-            splash.emitterCells = [Self.splash(rate: rate * 0.6)]
-            view.layer?.addSublayer(splash)
+            emitter.emitterCells = Self.drops(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)
         case .sunny:
             // Glints of sunlight drifting down from the top, not falling.
             emitter.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height - 40)
@@ -221,11 +209,17 @@ final class SeasonWindow: NSPanel {
         case .snow: fill = Self.flakes(height: h); fallTime = h / 45
         case .leaves: fill = Self.leaves(height: h); fallTime = h / 46
         case .rain, .thunder:
-            fill = [Self.drop(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)]
+            fill = Self.drops(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)
             fallTime = h / 540
         case .sunny: fill = []; fallTime = 0
         }
         if !fill.isEmpty {
+            // Each burst cell emits for a moment only (timed by Core Animation itself, so a busy
+            // app can't stretch it), about half a screen's worth: it fills in from there.
+            for c in fill {
+                c.birthRate *= fallTime * 0.5 / Float(Self.prefillSeconds)
+                c.duration = Self.prefillSeconds
+            }
             prefill.frame = view.bounds
             prefill.emitterShape = .rectangle
             prefill.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height / 2)
@@ -233,11 +227,46 @@ final class SeasonWindow: NSPanel {
             prefill.renderMode = .unordered
             prefill.contentsScale = scale
             prefill.emitterCells = fill
-            prefill.birthRate = fallTime / Self.prefillSeconds   // a fall's worth, all at once
             view.layer?.insertSublayer(prefill, below: emitter)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(Self.prefillSeconds)) { [weak self] in
-                self?.prefill.birthRate = 0   // the ones already out keep falling
+        }
+
+        // Snow and leaves sway left and right as they fall. A particle can't sway by itself, so
+        // they're split into groups (snow: one per flake size), each in its own layer drifting
+        // slowly from side to side at its own pace (wider than the display, so no edge shows).
+        if weather == .snow || weather == .leaves, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+           let top = emitter.emitterCells, let burst = prefill.emitterCells, top.count == burst.count {
+            let groups = weather == .snow ? 3 : 2
+            let amp: CGFloat = weather == .snow ? 34 : 22
+            for g in 0..<groups {
+                let pick = { (cells: [CAEmitterCell]) in cells.indices.filter { $0 % groups == g }.map { cells[$0] } }
+                let box = CALayer()
+                box.frame = view.bounds
+                for (cells, isTop) in [(pick(top), true), (pick(burst), false)] {
+                    let e = CAEmitterLayer()
+                    e.frame = box.bounds
+                    e.renderMode = .unordered
+                    e.contentsScale = scale
+                    e.emitterShape = isTop ? .line : .rectangle
+                    e.emitterPosition = CGPoint(x: frame.width / 2, y: isTop ? frame.height + 10 : frame.height / 2)
+                    e.emitterSize = CGSize(width: frame.width + 2 * amp, height: isTop ? 1 : frame.height)
+                    e.emitterCells = cells
+                    box.addSublayer(e)
+                }
+                let sway = CABasicAnimation(keyPath: "position.x")
+                let x = box.position.x
+                let a = amp * (1 - CGFloat(g) * 0.25)
+                sway.fromValue = x - a
+                sway.toValue = x + a
+                sway.duration = [3.6, 4.7, 5.9][g]                // a pace of its own
+                sway.timeOffset = [0, 1.3, 2.9][g]
+                sway.autoreverses = true
+                sway.repeatCount = .infinity
+                sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                box.add(sway, forKey: "sway")
+                view.layer?.insertSublayer(box, below: emitter)
             }
+            emitter.emitterCells = nil
+            prefill.emitterCells = nil
         }
 
         if weather == .thunder {
@@ -354,40 +383,51 @@ final class SeasonWindow: NSPanel {
         }
     }
 
-    /// A raindrop: a pale-blue streak with a bright tip, falling straight down (gravity speeds it
-    /// up a little; with no sideways speed it never curves) until it's past the bottom.
-    private static func drop(rate: Float, fast: Bool, height h: Float) -> CAEmitterCell {
-        let c = CAEmitterCell()
-        c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
-                                                         "b": RGBA(r: 127, g: 162, b: 216, a: 200),
-                                                         "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
-        c.birthRate = rate
-        c.velocity = fast ? 600 : 480
-        c.velocityRange = 60
-        // Keep the acceleration: without one (and with no spread) Core Animation leaves the
-        // particles where they're born, above the top of the display.
-        c.yAcceleration = -200
-        c.lifetime = 6
-        c.emissionLongitude = -.pi / 2
-        c.emissionRange = 0.02
-        c.scale = 2
-        c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        return c
+    /// Raindrops: pale-blue streaks with a bright tip, falling straight down (a hair of drift;
+    /// gravity speeds them up a little). They land at different depths on the wallpaper (the
+    /// lower part of the display) and splash right where they land.
+    private static func drops(rate: Float, fast: Bool, height h: Float) -> [CAEmitterCell] {
+        let v: Float = fast ? 600 : 480, g: Float = 200
+        return [0.55, 0.7, 0.85, 1.0].map { (depth: Float) -> CAEmitterCell in
+            let c = CAEmitterCell()
+            c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
+                                                             "b": RGBA(r: 127, g: 162, b: 216, a: 200),
+                                                             "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
+            c.birthRate = rate / 4
+            c.velocity = CGFloat(v)
+            c.velocityRange = 40
+            // Keep an acceleration: without one Core Animation leaves particles where they're born.
+            c.yAcceleration = CGFloat(-g)
+            // Time to fall to this depth (from just above the top): d = v t + g t² / 2.
+            let d = h * depth + 10
+            let life = (-v + (v * v + 2 * g * d).squareRoot()) / g
+            c.lifetime = life
+            c.emissionLongitude = -.pi / 2
+            c.emissionRange = 0.012
+            c.scale = 2
+            c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
+            c.emitterCells = [splash(at: CFTimeInterval(life))]
+            return c
+        }
     }
 
-    /// A splash: two tiny droplets kicked up for a quarter of a second.
-    private static func splash(rate: Float) -> CAEmitterCell {
+    /// A splash where a drop lands: a few droplets kicked up and out, emitted only in the
+    /// drop's last moment (`life`: the drop's lifetime).
+    private static func splash(at life: CFTimeInterval) -> CAEmitterCell {
         let c = CAEmitterCell()
-        c.contents = image(["w w", " w "], ["w": RGBA(r: 215, g: 232, b: 255, a: 200)])
-        c.birthRate = rate
-        c.lifetime = 0.25
-        c.velocity = 60
+        c.contents = image(["w"], ["w": RGBA(r: 215, g: 232, b: 255, a: 220)])
+        c.beginTime = max(0, life - 0.05)
+        c.duration = 0.05
+        c.birthRate = 80          // about 4 droplets
+        c.lifetime = 0.3
+        c.velocity = 70
         c.velocityRange = 30
         c.emissionLongitude = .pi / 2
-        c.emissionRange = 0.5
-        c.yAcceleration = -500
-        c.alphaSpeed = -3
+        c.emissionRange = 1.1     // up and out to both sides
+        c.yAcceleration = -600
+        c.alphaSpeed = -2.5
         c.scale = 2
+        c.scaleRange = 0.5
         c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
         return c
     }
@@ -431,7 +471,8 @@ final class SeasonWindow: NSPanel {
                 c.velocityRange = 12
                 c.lifetime = (h + 30) / 34
                 c.emissionLongitude = -.pi / 2
-                c.emissionRange = 0.18
+                c.emissionRange = 0.3
+                c.xAcceleration = 7     // drifting left to right on the breeze
                 c.yAcceleration = -1
                 c.spinRange = 5
                 c.scale = 2
