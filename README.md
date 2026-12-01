@@ -56,7 +56,7 @@ New here? **How to Play…** in the menu (shown once on first launch) sums it al
 - **Bumping (0.6.5):** cats don't walk through each other: they bump and shuffle apart (just sideways when they're sitting on a window, the Dock or the ground). Throw a cat into another and it knocks it flying; two cats in mid-air bounce off each other. Napping cats, cats in boxes and cats you're holding are left alone, so you can still drop a cat into a box full of cats. **Settings ▸ Cats ▸ Bumping** sets how wild it is: **Off** (they walk through each other), **Gentle**, **Normal**, **Crazy** (twice as hard, bouncier than real, lots of spin) or **Total Chaos** (on top of that, cats running into each other launch each other like pinballs).
 - **Playing together:** cats sitting next to each other now and then groom each other (hearts), have a play-fight (💢) or chase each other. Turn it off under **Settings ▸ Cats**.
 - **The big box:** make the first box a big one and four cats fit in it. They nap there until you take them out: drag a cat out by its head (let go anywhere, even right over the box, and it stays out), or double-click it awake. Drag the box itself to carry them all.
-- **Stacking:** drop a box on a box and it stacks; pull out the bottom one and the stack falls. In Toolbox mode cats hop up onto boxes to get to you. Crowd cats nap in the GPU box heap.
+- **Stacking:** drop a box on a box and it stacks; pull out the bottom one and the stack falls. On the Touch Bar, cats hop up onto boxes to get to you. Crowd cats nap in the GPU box heap.
 - **Names and stats:** hover over any cat for its name and its own stats; **Settings ▸ Stats** has the top cats. ⌥-click any cat to rename it, or name them all under **Settings ▸ Cats ▸ Names and Sizes**.
 - **A size for each cat (0.6.5):** under **Settings ▸ Cats ▸ Names and Sizes** the first 10 cats can each be 1×, 2× or 3×; the rest follow **Size**.
 - **Weather:** your real weather falls from the top of the screen: rain, a thunderstorm with lightning, snow, or glints of sunshine on a clear day. Oneko finds your rough location from your IP address (ipwho.is, no permission needed) and asks Open-Meteo for the weather there every 30 minutes. Or pick seasonal (snow in winter, leaves in autumn) or any weather yourself in **Settings ▸ General ▸ Weather**. Drawn by the window server, so it costs Oneko almost nothing.
@@ -85,7 +85,7 @@ New here? **How to Play…** in the menu (shown once on first launch) sums it al
 
 ## Touch Bar mode
 
-On a Mac with a Touch Bar, choose **Neko Lives On › Touch Bar** in the menu. Neko then lives **only** on the Touch Bar: the desktop cat, toys and toolbox go away until you switch back to **Desktop**. A neko button in the Control Strip brings the bar back if you close it.
+On a Mac with a Touch Bar, choose **Neko Lives On › Touch Bar** in the menu. Neko then lives **only** on the Touch Bar: the desktop cat and toys go away until you switch back to **Desktop**. A neko button in the Control Strip brings the bar back if you close it.
 
 It's the same playground in a 30 pt strip, with gravity and a tall invisible sky above it:
 
@@ -98,29 +98,15 @@ It's the same playground in a 30 pt strip, with gravity and a tall invisible sky
 
 This uses private macOS APIs (DFRFoundation, the same ones Pock and MTMR use).
 
-## Toolbox mode (V3)
-
-Turn on **Toolbox (Paint tools)** in the menu. A dark macOS HUD toolbox appears on the left with all 16 classic Paint tools (as SF Symbols) and the 16-colour palette.
-
-In Toolbox mode **Neko is ruled by gravity**. It can't float to your cursor any more. It walks along the ground, the top of the Dock, window tops and **whatever you draw** toward your cursor, and it idles underneath when it can't reach you. Draw it ramps and platforms. It walks up and down gentle slopes, steep lines are walls, and it falls off edges.
-
-- **Pencil, Brush, Line, Curve, Rectangle, Polygon, Ellipse, Rounded Rectangle, Text:** everything you draw is solid ground. Drawing straight through the cat knocks it flying.
-- **Eraser:** rubs out drawings (anything standing on them falls) and fades the cat. Fully erased, it reappears from the top of the screen.
-- **Fill With Color:** paints the cat or fills a closed shape. **Pick Color** takes a colour from the cat or a drawing.
-- **Magnifier:** makes the cat huge for 10 seconds (right-click turns it back).
-- **Airbrush**, **Select / Free-Form Select** (grab the cat and move it), and **Clear**.
-- Choose **Pointer** to pet, drag and throw as usual, and to click through to your apps.
-
 ## Performance
 
 - **Idle (normal):** about 0.7% CPU and 14 MB of memory. Window positions are read once a second unless something is riding a window or flying, and nothing is redrawn while the cat sits still.
 - **Full-screen apps:** when a full-screen app (a Space, a video or a game) covers the display with the cat or cursor, Neko curls up asleep. The app drops to one quiet tick a second, stops watching the mouse, and settles at about 0.1–0.2% CPU. It wakes as soon as you leave.
-- **Toolbox drawings:** shape layers composited by the GPU, with no full-screen bitmaps. That saves roughly 80 MB per display compared with drawing into a bitmap.
 - **GPU / WindowServer:** an on/off A/B test couldn't separate Oneko from normal desktop noise.
 
 ## Menu & Settings
 
-The menu bar keeps the quick things: **Pause**, **Sleepiness**, **Explores on Its Own**, **Toys**, **Toolbox**, **Neko Lives On** (on Touch Bar Macs), **Settings…** (⌘,), **How to Play…**, **What's New…**, **About** and **Quit**. The first time you launch Oneko after an update, the **What's New** window lists what changed. Everything else is in **Settings**, with tabs for General, Behavior, Toys, Sounds, Touch Bar and Stats.
+The menu bar keeps the quick things: **Pause**, **Sleepiness**, **Explores on Its Own**, **Toys**, **Neko Lives On** (on Touch Bar Macs), **Settings…** (⌘,), **How to Play…**, **What's New…**, **About** and **Quit**. The first time you launch Oneko after an update, the **What's New** window lists what changed. Everything else is in **Settings**, with tabs for General, Behavior, Toys, Sounds, Touch Bar and Stats.
 
 What each option does:
 
@@ -128,7 +114,7 @@ What each option does:
 - **Pause / Resume** (⌘P): the cat curls up and sleeps where it is.
 - **Speed**: Slow, Normal, Fast or Zoomies (48 pt per tick).
 - **Size**: 1×, 2× or 3×. **Coat**: Classic, Midnight, Ginger, Gray, Cream, Sakura, Ghost, or your own 256×128 sprite sheet.
-- **Cardboard Box**, **Fish Bone**, **Feed the Cats**, **Give Catnip** (12 s of zoomies at 6× speed): toys. **Toolbox (Paint tools)**: see above.
+- **Cardboard Box**, **Fish Bone**, **Feed the Cats**, **Give Catnip** (12 s of zoomies at 6× speed): toys.
 - **Sleepiness** (Never Naps … Very Sleepy) and **Nap Spots** (window title bars, menu bar, Dock).
 - **Hide in Full-Screen Apps**: the cat disappears from any display that the frontmost app fills edge to edge.
 - **Neko Lives On › Desktop / Touch Bar** (only on Macs with a Touch Bar), and **Launch at Login**.
@@ -157,9 +143,6 @@ Settings, the cat's position and the toys' positions are saved between launches.
 | `Resources/meow.m4a` | The meow (a real recording; every other sound is synthesised in `Sounds.swift`) |
 | `Sources/Oneko/PixelArt.swift` | Hand-made pixel art: 💢, heart, bone, cardboard box |
 | `Sources/Oneko/TouchBarCat.swift` | Touch Bar mode: the playground on the Touch Bar, touch input (private DFRFoundation API) |
-| `Sources/Oneko/Paint.swift` | Paint tools, drawings as solid shapes, geometry |
-| `Sources/Oneko/ToolboxController.swift` | Toolbox mode: layer-based canvases over each display, every tool's behaviour |
-| `Sources/Oneko/Toolbar.swift` | The HUD toolbox panel |
 | `Sources/Oneko/Sounds.swift` | Synthesised purr, meow, mrrp and thud; lifetime stats |
 | `Sources/Oneko/CoatPainter.swift` | The Paint Your Coat window |
 | `Sources/Oneko/CoatPattern.swift` | Coat patterns: works out each frame's body so markings follow the cat |

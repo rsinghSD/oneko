@@ -478,7 +478,6 @@ final class DemoRenderer {
             ctx.rotate(by: pose.angle)
             ctx.translateBy(x: 0, y: -(size / 2) * (1 - pose.squash))
             ctx.scaleBy(x: 1, y: pose.squash)
-            ctx.setAlpha(pose.opacity)
             ctx.draw(img, in: CGRect(x: -size / 2, y: -size / 2, width: size, height: size))
             ctx.restoreGState()
         }

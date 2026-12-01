@@ -51,10 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dragging: Thing?
     private(set) var touchBar: TouchBarCat?
     private var monitors: [Any] = []
-    private(set) var toolbox: ToolboxController?
-    /// Fill With Color on the cat (Toolbox); nil = the chosen coat.
-    private var paintedColor: RGBA?
-    private var shrinkWork: DispatchWorkItem?
 
     init(sprites: SpriteSheet) {
         classic = sprites
@@ -124,7 +120,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             refreshWindows()
         } else {
             world = readWorld(reusing: world)
-            world.drawings = toolbox?.drawings ?? []
         }
         updateDeepSleep()
         if tickCount % 10 == 0 { updateReactions() }
@@ -139,7 +134,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let asleep = play.cat.sprite == .sleeping
         if asleep && !wasAsleep && !deepSleep { sounds.play(.sleep) }
         wasAsleep = asleep
-        toolbox?.tick(now: CACurrentMediaTime())
         heap?.setCovered(settings.hideInFullScreen ? world.fullScreenDisplays : [])
         if tickCount % 50 == 0 { savePositions(); catStats.save() }
         if tickCount % 10 == 0 { updateSeason() }
@@ -167,7 +161,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refreshWindows() {
         world = readWorld()
-        world.drawings = toolbox?.drawings ?? []
         let now = CACurrentMediaTime()
         let dt = CGFloat(min(0.25, now - lastWindowRead))
         play.updateWindows(world, dt: dt)
@@ -225,7 +218,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         physicsFrame += 1
         if juggling && physicsFrame % 2 == 0 { refreshWindows() }
         world.cursor = NSEvent.mouseLocation
-        world.drawings = toolbox?.drawings ?? []
         play.physics(dt: 1.0 / 60, world: world)
         // Only the cats with something going on (thousands of idle cats cost nothing here).
         let squash = swarmSquash
@@ -626,12 +618,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defer { if Self.debug { timing.clickThrough += CACurrentMediaTime() - t0; timing.clicks += 1 } }
         guard dragging == nil, draggingExtra == nil, !deepSleep else { hideHint(); return }
         if laserOn { laserWindow.place(NSEvent.mouseLocation) }
-        if let t = toolbox, t.tool != .pointer {   // a Paint tool is active: the canvas gets every click
-            let all: [NSWindow] = [catWindow] + toyWindows + extras.map(\.window)
-            for w in all where !w.ignoresMouseEvents { w.ignoresMouseEvents = true }
-            hideHint()
-            return
-        }
         let p = NSEvent.mouseLocation
         // Cats napping in the big box poke their heads out over its front: on a head, you get
         // the cat (to lift it out); on the front, the box (with everyone in it).
@@ -722,7 +708,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applySettings() {
         let scale = settings.size.rawValue
         if play.scale != CGFloat(scale) {
-            shrinkWork?.cancel()
             play.setCatSize(1)
             play.setScale(scale)
             catWindow.setScale(scale)
@@ -768,21 +753,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         render()
     }
 
-    /// The Magnifier's boost for the first cat (1 = off).
-    private var magnified: CGFloat = 1
-
     /// Each of the first 10 cats can have a size of its own (Settings › Cats › Each Cat…);
     /// the rest use the Size setting. The toys stay at the Size setting.
     private func applyCatSizes() {
         let base = CGFloat(settings.size.rawValue)
-        func apply(_ p: inout Playground, _ w: CatWindow, id: Int, boost: CGFloat = 1) {
+        func apply(_ p: inout Playground, _ w: CatWindow, id: Int) {
             let own = CGFloat(settings.size(ofCat: id))
-            let want = own * boost / base
-            guard p.catSize != want || w.rig.scale != own * boost else { return }
+            let want = own / base
+            guard p.catSize != want || w.rig.scale != own else { return }
             p.setCatSize(want)
-            w.setScale(Int(own * boost))
+            w.setScale(Int(own))
         }
-        apply(&play, catWindow, id: 0, boost: magnified)
+        apply(&play, catWindow, id: 0)
         for i in extras.indices.prefix(Settings.maxSizedCats - 1) {
             apply(&extras[i].play, extras[i].window, id: i + 1)
         }
@@ -951,7 +933,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         physicsTimer = nil
         if onBar {
             guard TouchBarCat.isSupported else { settings.touchBarCat = false; return }
-            if toolbox != nil { toggleToolbox() }      // the toolbox is a desktop thing
             savePositions()
             removeMouseMonitors()
             for w in [catWindow as NSWindow, laserWindow, hintWindow] + toyWindows + extras.map(\.window) {
@@ -1009,7 +990,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.applySettings()   // re-clamp onto a display that still exists
-            self?.toolbox?.rebuildCanvases()
             self?.layOutHeap()      // the heap sits in each display's corner
         }
     }
@@ -1067,8 +1047,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toyMenu.addItem(item("Feed the Cats", #selector(feedCats), enabled: touchBar == nil))
         toyMenu.addItem(item("Give Catnip", #selector(giveCatnip), enabled: touchBar == nil))
         menu.addItem(submenu("Toys", toyMenu))
-        menu.addItem(item("Toolbox (Paint tools)", #selector(toggleToolbox), checked: toolbox != nil,
-                          enabled: touchBar == nil))
         if TouchBarCat.isSupported {
             let home = NSMenu()
             home.addItem(item("Desktop", #selector(liveOnDesktop), checked: touchBar == nil))
@@ -1129,7 +1107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setDockFloor(_ f: Settings.DockFloor) {
         settings.dockFloor = f
         world = readWorld(reusing: world)
-        world.drawings = toolbox?.drawings ?? []
         // Back onto the Dock: whatever's in front of it is lifted on top, never bonked. (Off the
         // Dock, whatever sat on it just falls to the ground, like when an auto-hiding Dock hides.)
         if f == .top {
@@ -1165,9 +1142,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func reloadSprites() {
         sprites = sheetForCurrentSkin()
-        if let c = paintedColor {
-            sprites = classic.recolored(Skin(id: "paint", title: "Paint", outline: RGBA(r: 0, g: 0, b: 0), fill: c))
-        }
         touchBar?.sprites = sprites
         touchBar?.setSheets((0..<TouchBarCat.maxCats).map(extraSheet))
         for (i, x) in extras.enumerated() { x.sprites = extraSheet(i) }
@@ -1789,67 +1763,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // MARK: - Toolbox
-
-    @objc func toggleToolbox() {
-        if let t = toolbox {
-            t.hide()
-            toolbox = nil
-            withPlay { $0.releaseCaptured(); $0.gravityMode = false }
-            magnifyCat(false)
-            paintedColor = nil
-            reloadSprites()
-        } else {
-            let t = ToolboxController(host: self)
-            toolbox = t
-            t.show()
-            withPlay { $0.gravityMode = true }   // Neko now falls, and walks on what you draw
-            // Drawings sit under the cat and its toys.
-            for w in toyWindows + [catWindow] where w.isVisible { w.orderFrontRegardless() }
-            t.toolbar.orderFrontRegardless()
-        }
-        updateClickThrough()
-    }
-}
-
-extension AppDelegate: ToolboxHost {
-    var catPlay: Playground { play }
-
-    var catFillColor: RGBA {
-        paintedColor ?? (settings.coat(id: settings.skin)?.fill ?? RGBA(r: 255, g: 255, b: 255))
-    }
-
-    func paintCat(_ c: RGBA) {
-        paintedColor = c
-        reloadSprites()
-    }
-
-    /// Magnifier: huge for 10 seconds (3× the normal size at 1×, 2× otherwise).
-    func magnifyCat(_ giant: Bool) {
-        shrinkWork?.cancel()
-        let own = settings.size(ofCat: 0)
-        let k: CGFloat = giant ? (own == 1 ? 3 : 2) : 1
-        guard magnified != k else { return }
-        magnified = k
-        applyCatSizes()
-        if giant {
-            let work = DispatchWorkItem { [weak self] in self?.magnifyCat(false) }
-            shrinkWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
-        }
-        handleEvents()
-        render()
-    }
-
     func withPlay(_ f: (inout Playground) -> Void) {
         f(&play)
         handleEvents()
         startPhysicsIfNeeded()
         render()
-    }
-
-    func toolboxToolChanged() {
-        updateClickThrough()
     }
 }
 

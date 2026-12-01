@@ -740,7 +740,6 @@ final class ToysPage: SettingsPage {
     private lazy var bowlCount = countField(max: Settings.maxBowls, #selector(bowlCountChanged))
     private lazy var bowlStepper = stepper(max: Settings.maxBowls, #selector(bowlStepped))
     private lazy var laser = checkbox("Laser pointer (follows your cursor)", #selector(laserChanged))
-    private lazy var toolbox = checkbox("Toolbox: Paint tools, gravity", #selector(toolboxChanged))
     private lazy var catnip = button("Give Catnip", #selector(catnipPressed))
 
     override init(nibName: NSNib.Name?, bundle: Bundle?) {
@@ -760,7 +759,6 @@ final class ToysPage: SettingsPage {
         note("Cats get hungry every 20–40 minutes. Click a bowl to fill it up and call every cat over to eat, hungry or not.")
         row("", laser)
         gap()
-        row("Mode", toolbox)
         gap()
         row("Treats", catnip)
         note("About 12 seconds of zoomies.")
@@ -785,8 +783,7 @@ final class ToysPage: SettingsPage {
         if bowlCount.currentEditor() == nil { bowlCount.integerValue = app.settings.bowlCount }
         bowlStepper.integerValue = app.settings.bowlCount
         laser.state = app.laserOn ? .on : .off
-        toolbox.state = app.toolbox != nil ? .on : .off
-        for c in [yarnCount, yarnStepper, bowlCount, bowlStepper, laser, toolbox, catnip] as [NSControl] {
+        for c in [yarnCount, yarnStepper, bowlCount, bowlStepper, laser, catnip] as [NSControl] {
             c.isEnabled = desk
         }
     }
@@ -801,7 +798,6 @@ final class ToysPage: SettingsPage {
     @objc private func bowlCountChanged() { let n = bowlCount.integerValue; typed(bowlCount) { app?.setBowlCount(n) } }
     @objc private func bowlStepped() { let n = bowlStepper.integerValue; fromStepper(bowlCount) { app?.setBowlCount(n) } }
     @objc private func laserChanged() { changed { app?.toggleLaser() } }
-    @objc private func toolboxChanged() { changed { app?.toggleToolbox() } }
     @objc private func catnipPressed() { app?.giveCatnip() }
 }
 

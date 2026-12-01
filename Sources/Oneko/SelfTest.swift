@@ -107,7 +107,7 @@ enum SelfTest {
         check(Settings.Speed.zoomies.rawValue == 2 * 24, "zoomies is twice as fast as before (48 pt/tick)")
 
         playgroundChecks(check)
-        toolboxChecks(check)
+        surfaceChecks(check)
         touchBarChecks(check)
         extrasChecks(check)
         displayChecks(check)
@@ -686,8 +686,8 @@ extension StepResult {
 }
 
 extension SelfTest {
-    /// Toolbox mode: Paint drawings as solid shapes, and what the tools do to Neko.
-    static func toolboxChecks(_ check: (Bool, String) -> Void) {
+    /// Solid outlines (box rims) as surfaces, and gravity mode (the Touch Bar cat walks with it).
+    static func surfaceChecks(_ check: (Bool, String) -> Void) {
         let scr = ScreenInfo(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
                              visible: CGRect(x: 0, y: 60, width: 1440, height: 815))
         func world(_ cursor: CGPoint, _ drawings: [Drawing] = []) -> World {
@@ -702,7 +702,7 @@ extension SelfTest {
             p.mouseUp(at: CGPoint(x: pt.x + 6, y: pt.y), time: 0.5)
         }
 
-        // 1. A drawn line catches a falling cat; erase the line and it falls.
+        // 1. A solid line catches a falling cat; take the line away and it falls.
         let shelf = Drawing(id: -2, kind: .line, points: [CGPoint(x: 300, y: 400), CGPoint(x: 800, y: 400)],
                             closed: false, color: RGBA(r: 0, g: 0, b: 0))
         var a = Playground(position: CGPoint(x: 500, y: 650))
@@ -713,11 +713,11 @@ extension SelfTest {
             if case .landing = a.mode { break }
         }
         let feet = a.cat.position.y - 16 + 3
-        check(abs(feet - 400) < 4, "a Pencil line catches a falling cat (feet at \(Int(feet)))")
+        check(abs(feet - 400) < 4, "a solid line catches a falling cat (feet at \(Int(feet)))")
         for _ in 0..<30 { a.physics(dt: 1.0 / 60, world: world(.zero, [shelf])) }
         a.updateWindows(world(.zero, [shelf]), dt: 0.1)
         a.updateWindows(world(.zero, []), dt: 0.1)
-        check(a.mode == .flying, "erase the line and the cat falls")
+        check(a.mode == .flying, "take the line away and the cat falls")
 
         // 2. A steep line is a wall: a cat thrown at it bounces back.
         let wall = Drawing(id: -3, kind: .line, points: [CGPoint(x: 700, y: 100), CGPoint(x: 700, y: 800)],
@@ -732,34 +732,9 @@ extension SelfTest {
             b.physics(dt: 1.0 / 60, world: world(.zero, [wall]))
             if b.catBody.vel.dx < 0 { bounced = true; break }
         }
-        check(bounced && b.cat.position.x < 700, "a drawn wall bounces a thrown cat back")
+        check(bounced && b.cat.position.x < 700, "a steep line bounces a thrown cat back")
 
-        // 3. Drawing a line right through the cat knocks it away.
-        var c = Playground(position: CGPoint(x: 500, y: 500))
-        quiet(&c)
-        c.drawingAdded(Drawing(id: -4, kind: .line, points: [CGPoint(x: 400, y: 495), CGPoint(x: 600, y: 495)],
-                               closed: false, color: RGBA(r: 0, g: 0, b: 0)))
-        check(c.mode == .flying && c.catBody.vel.dy > 1000, "drawing a line through the cat launches it")
-
-        // 4. Toolbox mode is peaceful: an angry cat sits it off and never charges you.
-        var d = Playground(position: CGPoint(x: 300, y: 300))
-        quiet(&d)
-        d.painted()
-        check(d.catPose.angry, "painting the cat annoys it (💢)")
-        for _ in 0..<40 { d.tick10(world: world(CGPoint(x: 900, y: 600))) }
-        check(!d.catPose.angry && d.mode == .chasing, "...then it calms down and just follows you again")
-
-        // 5. Petting an angry cat calms it straight away.
-        var e = Playground(position: CGPoint(x: 300, y: 300))
-        quiet(&e)
-        e.painted()
-        e.tick10(world: world(CGPoint(x: 300, y: 300)))
-        let wasMad = e.catPose.angry
-        e.mouseDown(on: .cat, at: e.cat.position, time: 0)
-        e.mouseUp(at: e.cat.position, time: 0.05)
-        check(wasMad && !e.catPose.angry, "petting a mad cat removes its 💢")
-
-        // G. Toolbox gravity: Neko falls and walks along the ground to the cursor; it can't fly.
+        // G. Gravity mode (the Touch Bar): Neko falls and walks along the ground to the cursor; it can't fly.
         func run(_ p: inout Playground, _ w: World, seconds: Double) {
             for i in 0..<Int(seconds * 60) {
                 p.physics(dt: 1.0 / 60, world: w)
@@ -776,7 +751,7 @@ extension SelfTest {
               "gravity Neko walks along the floor under a cursor it can't reach (\(Int(gw.cat.position.x)), \(Int(gw.cat.position.y)))")
         check(!gw.needsPhysics, "...and stops using physics once it's waiting there")
 
-        // Draw it a ramp and it walks up.
+        // Give it a ramp and it walks up.
         let ramp = Drawing(id: -10, kind: .line, points: [CGPoint(x: 300, y: 50), CGPoint(x: 800, y: 350)],
                            closed: false, color: RGBA(r: 0, g: 0, b: 0))
         var gr = Playground(position: CGPoint(x: 150, y: 80))
@@ -784,12 +759,12 @@ extension SelfTest {
         gr.gravityMode = true
         gr.cat.speed = 10
         run(&gr, world(CGPoint(x: 780, y: 420), [ramp]), seconds: 12)
-        check(gr.cat.position.x > 700 && gr.cat.position.y > 300, "draw a ramp and it walks up it (\(Int(gr.cat.position.x)), \(Int(gr.cat.position.y)))")
+        check(gr.cat.position.x > 700 && gr.cat.position.y > 300, "on a ramp it walks up it (\(Int(gr.cat.position.x)), \(Int(gr.cat.position.y)))")
 
-        // Erase the ramp under it and it drops.
+        // Take the ramp away under it and it drops.
         gr.groundChanged()
         run(&gr, world(CGPoint(x: 780, y: 420)), seconds: 2)
-        check(abs(gr.cat.position.y - (60 + 13)) < 1, "erase what it's standing on and it falls to the ground")
+        check(abs(gr.cat.position.y - (60 + 13)) < 1, "take away what it's standing on and it falls to the ground")
 
         // A steep line is a wall it can't walk through.
         let wall2 = Drawing(id: -11, kind: .line, points: [CGPoint(x: 600, y: 40), CGPoint(x: 600, y: 400)],
@@ -799,37 +774,14 @@ extension SelfTest {
         gx.gravityMode = true
         gx.cat.speed = 10
         run(&gx, world(CGPoint(x: 1000, y: 100), [wall2]), seconds: 8)
-        check(gx.cat.position.x < 600, "a drawn wall blocks it (x=\(Int(gx.cat.position.x)))")
+        check(gx.cat.position.x < 600, "a steep line blocks it (x=\(Int(gx.cat.position.x)))")
 
-        // 6. Eraser: rubbing fades the cat out; fully erased it scores big and respawns furious.
-        var f = Playground(position: CGPoint(x: 600, y: 500))
-        quiet(&f)
-        var rubs = 0
-        while rubs < 40 {
-            if case .erased = f.mode { break }
-            f.erase(at: f.cat.position, radius: 10)
-            rubs += 1
-        }
-        check(f.catPose.opacity == 0, "rubbing it out with the Eraser fades it away (\(rubs) rubs)")
-        for _ in 0..<25 { f.tick10(world: world(CGPoint(x: 700, y: 400))) }
-        check(f.mode == .flying && f.catPose.opacity == 1, "...then it respawns from the top")
-
-        // 7. Select around the cat captures it; drag moves it; deselect drops it.
-        var g = Playground(position: CGPoint(x: 600, y: 500))
-        quiet(&g)
-        g.capture()
-        g.moveCaptured(to: CGPoint(x: 700, y: 600))
-        for _ in 0..<60 { g.physics(dt: 1.0 / 60, world: world(.zero)) }
-        check(g.mode == .captured && g.cat.position == CGPoint(x: 700, y: 600), "a selection grabs the cat and moves it")
-        g.releaseCaptured()
-        check(g.mode == .flying, "deselecting drops it")
-
-        // 8. Magnifier: a giant cat grows from its feet.
+        // A bigger cat grows from its feet.
         var h = Playground(position: CGPoint(x: 600, y: 300))
         quiet(&h)
         let feetBefore = h.cat.position.y - 13
         h.setCatSize(3)
-        check(h.catScale == 3 && abs((h.cat.position.y - 39) - feetBefore) < 0.01, "the Magnifier makes it 3× bigger, feet planted")
+        check(h.catScale == 3 && abs((h.cat.position.y - 39) - feetBefore) < 0.01, "a 3× cat grows from its feet")
     }
 }
 

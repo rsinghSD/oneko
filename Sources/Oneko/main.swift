@@ -132,35 +132,6 @@ if let i = CommandLine.arguments.firstIndex(of: "--export-art"), i + 1 < Command
     exit(0)
 }
 
-// Dev helper: `Oneko --export-toolbar out.png` renders the Toolbox panel.
-if let i = CommandLine.arguments.firstIndex(of: "--export-toolbar"), i + 1 < CommandLine.arguments.count {
-    _ = NSApplication.shared
-    NSApp.appearance = NSAppearance(named: .darkAqua)
-    let bar = ToolbarPanel()
-    bar.setTool(.pencil)
-    bar.setColor(RGBA(r: 255, g: 0, b: 0))
-    if let v = bar.contentView {
-        v.layoutSubtreeIfNeeded()
-        let container = NSView(frame: v.bounds)
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor(white: 0.12, alpha: 1).cgColor
-        if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-            v.cacheDisplay(in: v.bounds, to: rep)
-            let img = NSImage(size: v.bounds.size)
-            img.lockFocus()
-            NSColor(white: 0.12, alpha: 1).setFill()
-            NSRect(origin: .zero, size: v.bounds.size).fill()
-            rep.draw(in: NSRect(origin: .zero, size: v.bounds.size))
-            img.unlockFocus()
-            if let tiff = img.tiffRepresentation, let out = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                try? out.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
-            }
-        }
-        print("toolbar content size:", v.bounds.size)
-    }
-    exit(0)
-}
-
 // Dev helper: `Oneko --export-about out.png` renders the About window.
 if let i = CommandLine.arguments.firstIndex(of: "--export-about"), i + 1 < CommandLine.arguments.count {
     _ = NSApplication.shared

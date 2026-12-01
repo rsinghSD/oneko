@@ -217,7 +217,6 @@ final class CatRig {
         boxFront.contents = shut ? PixelArt.boxClosed.image : PixelArt.boxFront.image
         boxFront.setAffineTransform(CGAffineTransform(rotationAngle: pose.rattle))
         sprite.isHidden = shut
-        sprite.opacity = Float(pose.opacity)   // fades as it's erased
         clip.isHidden = !pose.clipped
 
         bone.isHidden = !pose.carryingBone

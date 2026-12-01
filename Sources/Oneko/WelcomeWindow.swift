@@ -126,7 +126,7 @@ final class WhatsNewWindow: NSPanel {
             ("figure.2", "Every toy for every cat", "The closest cat fetches a thrown bone, any cat chases the yarn, and the whole gang goes after the laser. Up to 50 bones and 50 balls of yarn."),
             ("fork.knife", "Food bowls", "Cats get hungry: click a bowl to fill it."),
             ("heart.circle", "Cats play together", "Cats sitting side by side groom each other, play-fight or chase each other. One big box fits four of them."),
-            ("square.stack.3d.up", "Stack the boxes", "Boxes pile up on each other, and in Toolbox mode cats hop up them. Crowd cats nap in the box heap."),
+            ("square.stack.3d.up", "Stack the boxes", "Boxes pile up on each other, and cats nap in them. Crowd cats nap in the box heap."),
             ("snowflake", "Names, stats and weather", "Hover a cat for its name and stats. Your real weather falls from the top of the screen: rain, thunder, snow or sun. Oneko now checks for updates once a day."),
         ]),
         ("0.5.7", [

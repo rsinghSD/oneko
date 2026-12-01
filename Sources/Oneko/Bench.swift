@@ -174,7 +174,7 @@ enum Bench {
         return total / Double(runs)
     }
 
-    /// Toolbox (gravity) mode: every cat walks along the floor, the Dock and the box rims
+    /// Gravity mode (as on the Touch Bar): every cat walks along the floor, the Dock and the box rims
     /// after the circling cursor. A frame (60 fps), with a tick every sixth.
     static func gravity(_ n: Int) -> Double {
         var cats = make(n)
