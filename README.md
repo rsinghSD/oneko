@@ -1,4 +1,5 @@
 # Oneko for macOS
+<img width="1280" height="640" alt="clanker generated banner (Oneko Banner with description: cat follow mouse(real))" src="https://github.com/user-attachments/assets/598d8317-4127-4c96-bb3a-afb7c637fa86" />
 
 ![Oneko demo: the cat chases the cursor, gets petted and yeeted, juggled and bonked with windows, naps in a box, plays with yarn, and lives on the Touch Bar](docs/oneko_trailer.gif)
 
