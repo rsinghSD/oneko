@@ -39,12 +39,12 @@ You'll need to do this again after each update.
 ./build.sh --dmg       # universal build + build/Oneko-<version>.dmg + Casks/oneko.rb
 ```
 
-It's a Swift package (one target, no dependencies), and `build.sh` compiles it with `swiftc` directly; no Xcode project is needed. `./make-demo.sh` re-renders the demo video from the real engine (needs ffmpeg). `build/Oneko.app/Contents/MacOS/Oneko --selftest` runs the headless self-tests, `--bench` times the simulation (see [docs/performance.md](docs/performance.md)), and `--diagnose` prints what Oneko sees of your displays and the Dock (handy for bug reports). To see why physics is running, launch it with `ONEKO_DEBUG=1`.
+It's a Swift package (one target, no dependencies), and `build.sh` compiles it with `swiftc` directly; no Xcode project is needed. `./make-demo.sh` re-renders the demo video from the real engine (needs ffmpeg). `build/Oneko.app/Contents/MacOS/Oneko --selftest` runs the headless self-tests, `--bench` times the simulation (see [docs/performance.md](docs/performance.md)), and `--diagnose` prints what Oneko sees of your displays and the Dock (handy for bug reports). `--export-hats dir`, `--export-coats dir`, `--export-howto dir` and `--export-settings dir` render the hats, coats and windows with the real code. To see why physics is running, launch it with `ONEKO_DEBUG=1`.
 
 ## Playing with the cat
 
 - **Pet:** click the cat and a heart pops up. Petting also calms an angry cat.
-New here? **How to Play…** in the menu (shown once on first launch) sums it all up.
+New here? **How to Play…** in the menu (shown once on first launch) is interactive (0.8.0): a live cat on a little stage and seven things to try on it (pet, stay, wake, throw, clip, rename and size), each ticking off as you do it.
 
 - **Stay:** double-click and it sits down and sleeps where it is. Double-click any sleeping cat (staying, parked or off napping) to wake it, and it chases you again. Hover over a sleeping cat and it tells you so.
 - **Drag & yeet:** grab the cat and it hangs off your cursor. It turns with your hand like a Wii remote: circle the mouse and it spins around the cursor in step, hold still and it hangs upright. Let go and it flies off with your throw speed and its spin. It tumbles, bounces off screen edges, and lands on the Dock or on top of a window. Throw it hard and it gets a 💢.
@@ -59,7 +59,7 @@ New here? **How to Play…** in the menu (shown once on first launch) sums it al
 - **Stacking:** drop a box on a box and it stacks; pull out the bottom one and the stack falls. On the Touch Bar, cats hop up onto boxes to get to you. Crowd cats nap in the GPU box heap.
 - **Names and stats:** hover over any cat for its name and its own stats; **Settings ▸ Stats** has the top cats. ⌥-click any cat to rename it, or name them all under **Settings ▸ Cats ▸ Names and Sizes**.
 - **A size for each cat (0.6.5):** under **Settings ▸ Cats ▸ Names and Sizes** the first 10 cats can each be 1×, 2× or 3×; the rest follow **Size**.
-- **Weather:** your real weather falls from the top of the screen: rain, a thunderstorm with lightning, snow, or glints of sunshine on a clear day. Oneko finds your rough location from your IP address (ipwho.is, no permission needed) and asks Open-Meteo for the weather there every 30 minutes. Or pick seasonal (snow in winter, leaves in autumn) or any weather yourself in **Settings ▸ General ▸ Weather**. Drawn by the window server, so it costs Oneko almost nothing.
+- **Weather:** your real weather falls from the top of the screen: rain (straight down, splashing at the bottom), a thunderstorm with full-height pixel lightning, crystal snowflakes that show on light wallpapers too, autumn leaves, or glints of sunshine on a clear day. Oneko finds your rough location from your IP address (ipwho.is, no permission needed) and asks Open-Meteo for the weather there every 30 minutes. Or pick seasonal (snow in winter, leaves in autumn) or any weather yourself in **Settings ▸ General ▸ Weather**. Drawn by the window server, so it costs Oneko almost nothing.
 - **Updates:** Oneko asks GitHub for the newest release once a day (turn it off in **Settings ▸ General**), or choose **Check for Updates…** in the menu.
 - **Clip it:** right-click the cat to clip it in mid-air with a little clothespin, even mid-throw. Right-click while dragging the cat, the box or the bone to clip it where you're holding it. Right-click a clipped thing to let it drop. (Right-click on a box that isn't clipped or being dragged still opens and closes it.)
 - **Park it:** drop or throw the cat onto the Dock or onto a window (it rides along), or drop it gently into the menu bar (1× size only, since bigger cats don't fit), and it parks there. **Inside a window (0.6.5):** let go of it gently over a window and it drops in and lands on the window's inside bottom edge, riding along when you move or resize the window (thrown hard, it still flies straight through, so slams reach the Touch Bar). A parked cat that isn't sleepy runs up and down where you put it; on **Often** or **Very Sleepy** it dozes off there. It stays until you pick it up or double-click it.
@@ -76,8 +76,8 @@ New here? **How to Play…** in the menu (shown once on first launch) sums it al
 - **Toys ▸ Ball of Yarn:** it rolls with real physics, and the cat bats it and chases it while it rolls. Throw it, or click it for a nudge.
 - **Toys ▸ Laser Pointer:** a red dot follows your cursor, and the cat dashes after it and pounces.
 - **Toys ▸ Give Catnip:** about 12 seconds of zoomies.
-- **Coat ▸ Paint Your Coat…:** choose outline, fill and accent colours and a pattern (Tabby, Spotted, Calico, Bicolour, Tortoiseshell, Tuxedo, Socks, Colourpoint, Galaxy) with an animated preview. Markings follow the cat's body, so they stay put while it runs. **Use This Coat** puts it on as **My Coat**; give it a name and **Save** to keep as many coats as you like. Saved coats show up in every coat menu, so each cat can wear a different one.
-- **Hat:** **Seasonal** gives a witch hat from 15 to 31 October, a Santa hat in December and a party hat around New Year. Or pick one yourself, or none. Hats tilt and spin with the cat.
+- **Coat ▸ Paint Your Coat…:** choose outline, fill and accent colours and a pattern (Tabby, Leopard, Calico, Bicolour, Tortoiseshell, Tuxedo, Socks, Colourpoint, and the animated Galaxy, Nebula, Aurora, Meteor Shower and On Fire) with an animated preview. Animated coats move a few times a second (crowd cats past 50 hold still). Markings follow the cat's body, so they stay put while it runs. **Use This Coat** puts it on as **My Coat**; give it a name and **Save** to keep as many coats as you like. Saved coats show up in every coat menu, so each cat can wear a different one.
+- **Hat:** **Seasonal** puts on the hat for the day (0.8.0): a party hat at New Year, a Lunar New Year cap, heart boppers on Valentine's Day, a jester hat for Carnival, bunny ears from Good Friday to Easter Monday, an orange crown on Koningsdag, a Dutch flag on Bevrijdingsdag, a flower crown on Mother's Day, a little dove at Pinksteren, a cap on Father's Day, a witch hat from 15 to 31 October, a diya for Diwali, a lantern on Sint-Maarten, a pilgrim hat at Thanksgiving, a mitre for Sinterklaas (1–5 December), a Santa hat until 30 December, and a crescent and star at both Eids. When two overlap, the shorter one wins. Or pick any hat yourself, or none. Hats sit on the cat's head in every pose (and on the Touch Bar), mirror when it faces left, and tilt and spin with it.
 - **Sounds** (off by default; turn them on under **Sounds ▸ Sounds On**, there's nothing to download): synthesised in code, with no audio files. A soft purr when you pet it, a mrrp on big yeets and box hops, a meow on waking, a thud on hard landings, and a sleepy yawn and sigh when it dozes off. There are three volume levels.
 - **Reacts to Your Mac:** after 2 minutes without input, everyone naps where they are. When you're back, they stretch awake. From 11 pm to 6 am it's a bit slower and naps more.
 - **Stats:** pets, yeets, highest yeet, fetches, window bonks, Dock yeets, box naps, yarn bats and Touch Bar trips. Reset them from the same menu.
@@ -134,12 +134,13 @@ Settings, the cat's position and the toys' positions are saved between launches.
 | `Sources/Oneko/Physics.swift` | Gravity, bounces and landings on the Dock and title bars, plus the desktop snapshot (`World`) |
 | `Sources/Oneko/WorldReader.swift` | Reads displays and window positions; and where the Dock really is; needs no Screen Recording permission |
 | `Sources/Oneko/Crowd.swift` | Crowd mode: cats past 50 simulated and drawn on the GPU (Metal), one click-through overlay per display |
-| `Sources/Oneko/Season.swift` | Snow and falling leaves (Core Animation emitters) and the piles on window tops |
+| `Sources/Oneko/Season.swift` | Weather (Core Animation emitters), lightning, live weather |
+| `Sources/Oneko/Hats.swift` | The hats and the seasonal hat calendar |
 | `Sources/Oneko/CatNames.swift` | Cat names and per-cat stats |
 | `Sources/Oneko/UpdateChecker.swift` | Daily check of GitHub's latest release |
 | `Sources/Oneko/Bench.swift` | `--bench`: headless timing of the simulation and the GPU work |
 | `Sources/Oneko/BoxHeap.swift` | Cardboard boxes past 50: a heap laid out on the CPU, drawn once on the GPU (Metal) |
-| `Sources/Oneko/WelcomeWindow.swift` | How to Play window, and the "Double-click to wake" hint |
+| `Sources/Oneko/WelcomeWindow.swift` | The interactive How to Play window, What's New, and the "Double-click to wake" hint |
 | `Resources/meow.m4a` | The meow (a real recording; every other sound is synthesised in `Sounds.swift`) |
 | `Sources/Oneko/PixelArt.swift` | Hand-made pixel art: 💢, heart, bone, cardboard box |
 | `Sources/Oneko/TouchBarCat.swift` | Touch Bar mode: the playground on the Touch Bar, touch input (private DFRFoundation API) |

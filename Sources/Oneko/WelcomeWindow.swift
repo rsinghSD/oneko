@@ -405,6 +405,14 @@ final class HowToStage: NSView {
 final class WhatsNewWindow: NSPanel {
     /// The newest release first. Add an entry for every release.
     static let releases: [(version: String, items: [(symbol: String, title: String, text: String)])] = [
+        ("0.8.0", [
+            ("crown", "Hats that fit", "Hats now sit on the cat's head in every pose instead of floating on its ears, with an outline so they read on any coat. They show on the Touch Bar too."),
+            ("calendar", "17 seasonal hats", "Party hat, Lunar New Year cap, heart boppers, jester hat for Carnival, bunny ears at Easter, an orange crown on Koningsdag, a Dutch flag, a flower crown, a little dove, a dad cap, the witch hat, a diya for Diwali, a Sint-Maarten lantern, a pilgrim hat, a mitre for Sinterklaas, the Santa hat and a crescent and star for Eid. Wear any of them all year under Settings › General › Hat."),
+            ("cloud.rain", "Better weather", "Rain falls straight down and splashes, snow is real snowflakes that reach the bottom, leaves flutter down, and lightning strikes from the top of the screen to the bottom."),
+            ("sparkles", "Animated coats", "Galaxy now twinkles, and there are four new moving coats: Nebula, Aurora, Meteor Shower and On Fire. Spotted is now Leopard, and Socks has proper white socks."),
+            ("hand.point.up.left", "How to Play, for real", "Try everything on a live cat right in the How to Play window. Each trick ticks off as you do it."),
+            ("trash", "Toolbox removed", "The Paint toolbox is gone, to keep Oneko simple."),
+        ]),
         ("0.6.8", [
             ("paintpalette", "Coat patterns, redone", "Tabby, Spotted, Calico, Bicolour, Tortoiseshell, Tuxedo, Socks, Colourpoint and Galaxy. Markings now follow each cat's body, so stripes stay on its back and spots stay put while it runs."),
             ("square.and.arrow.down", "Save your coats", "Name a coat in Paint Your Coat and press Save. It joins the Coat menu, the other cats wear it when they take turns, and you can give it to any cat under Settings › Cats › Coats. Pick it in the painter again to change it or delete it."),
