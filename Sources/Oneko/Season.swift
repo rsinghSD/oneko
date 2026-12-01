@@ -154,6 +154,8 @@ final class LiveWeather {
 /// A full-display, click-through overlay with the emitter (and, in a storm, the lightning).
 final class SeasonWindow: NSPanel {
     private let emitter = CAEmitterLayer()
+    /// Rain: splashes over the lower part of the wallpaper.
+    private let splash = CAEmitterLayer()
     /// A one-off burst over the whole display when the weather starts, so it doesn't begin empty.
     private let prefill = CAEmitterLayer()
     private static let prefillSeconds: CFTimeInterval = 0.15
@@ -191,7 +193,18 @@ final class SeasonWindow: NSPanel {
         case .snow: emitter.emitterCells = Self.flakes(height: h)
         case .leaves: emitter.emitterCells = Self.leaves(height: h)
         case .rain, .thunder:
-            emitter.emitterCells = Self.drops(rate: (weather == .thunder ? 90 : 45) * wide, fast: weather == .thunder, height: h)
+            let rate = (weather == .thunder ? 90 : 45) * wide
+            emitter.emitterCells = Self.drops(rate: rate, fast: weather == .thunder, height: h)
+            // Splashes where the rain lands, scattered over the lower part of the wallpaper
+            // (nearer the bottom = closer to you), so it lands at different depths.
+            splash.frame = view.bounds
+            splash.emitterShape = .rectangle
+            splash.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height * 0.22)
+            splash.emitterSize = CGSize(width: frame.width, height: frame.height * 0.44)
+            splash.renderMode = .unordered
+            splash.contentsScale = scale
+            splash.emitterCells = [Self.splash(rate: rate * 0.5)]
+            view.layer?.addSublayer(splash)
         case .sunny:
             // Glints of sunlight drifting down from the top, not falling.
             emitter.emitterPosition = CGPoint(x: frame.width / 2, y: frame.height - 40)
@@ -383,53 +396,47 @@ final class SeasonWindow: NSPanel {
         }
     }
 
-    /// Raindrops: pale-blue streaks with a bright tip, falling straight down (a hair of drift;
-    /// gravity speeds them up a little). They land at different depths on the wallpaper (the
-    /// lower part of the display) and splash right where they land.
+    /// Raindrops: pale-blue streaks with a bright tip, falling straight down the whole display
+    /// (a hair of drift; gravity speeds them up a little).
     private static func drops(rate: Float, fast: Bool, height h: Float) -> [CAEmitterCell] {
-        let v: Float = fast ? 600 : 480, g: Float = 200
-        return [0.55, 0.7, 0.85, 1.0].map { (depth: Float) -> CAEmitterCell in
-            let c = CAEmitterCell()
-            c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
-                                                             "b": RGBA(r: 127, g: 162, b: 216, a: 200),
-                                                             "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
-            c.birthRate = rate / 4
-            c.velocity = CGFloat(v)
-            c.velocityRange = 40
-            // Keep an acceleration: without one Core Animation leaves particles where they're born.
-            c.yAcceleration = CGFloat(-g)
-            // Time to fall to this depth (from just above the top): d = v t + g t² / 2.
-            let d = h * depth + 10
-            let life = (-v + (v * v + 2 * g * d).squareRoot()) / g
-            c.lifetime = life
-            c.emissionLongitude = -.pi / 2
-            c.emissionRange = 0.012
-            c.scale = 2
-            c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-            c.emitterCells = [splash(at: CFTimeInterval(life))]
-            return c
-        }
+        let c = CAEmitterCell()
+        c.contents = image(["l", "b", "b", "b", "b", "w"], ["l": RGBA(r: 120, g: 150, b: 200, a: 110),
+                                                         "b": RGBA(r: 127, g: 162, b: 216, a: 200),
+                                                         "w": RGBA(r: 230, g: 240, b: 255, a: 240)])
+        c.birthRate = rate
+        c.velocity = fast ? 600 : 480
+        c.velocityRange = 40
+        // Keep an acceleration: without one Core Animation leaves particles where they're born.
+        c.yAcceleration = -200
+        c.lifetime = 6            // long enough to fall past the bottom of any display
+        c.emissionLongitude = -.pi / 2
+        c.emissionRange = 0.012
+        c.scale = 2
+        c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
+        return [c]
     }
 
-    /// A splash where a drop lands: a few droplets kicked up and out, emitted only in the
-    /// drop's last moment (`life`: the drop's lifetime).
-    private static func splash(at life: CFTimeInterval) -> CAEmitterCell {
-        let c = CAEmitterCell()
-        c.contents = image(["w"], ["w": RGBA(r: 215, g: 232, b: 255, a: 220)])
-        c.beginTime = max(0, life - 0.05)
-        c.duration = 0.05
-        c.birthRate = 80          // about 4 droplets
-        c.lifetime = 0.3
-        c.velocity = 70
-        c.velocityRange = 30
-        c.emissionLongitude = .pi / 2
-        c.emissionRange = 1.1     // up and out to both sides
-        c.yAcceleration = -600
-        c.alphaSpeed = -2.5
-        c.scale = 2
-        c.scaleRange = 0.5
-        c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        return c
+    /// A splash: a few droplets kicked up and out where rain hits the wallpaper.
+    private static func splash(rate: Float) -> CAEmitterCell {
+        let burst = CAEmitterCell()            // one splash = a quick burst of droplets
+        burst.contents = image(["w"], ["w": RGBA(r: 215, g: 232, b: 255, a: 220)])
+        burst.birthRate = 80
+        burst.duration = 0.05
+        burst.lifetime = 0.3
+        burst.velocity = 70
+        burst.velocityRange = 30
+        burst.emissionLongitude = .pi / 2
+        burst.emissionRange = 1.1              // up and out to both sides
+        burst.yAcceleration = -600
+        burst.alphaSpeed = -2.5
+        burst.scale = 2
+        burst.scaleRange = 0.5
+        burst.magnificationFilter = CALayerContentsFilter.nearest.rawValue
+        let spot = CAEmitterCell()             // an invisible point where a drop lands
+        spot.birthRate = rate
+        spot.lifetime = 0.35
+        spot.emitterCells = [burst]
+        return spot
     }
 
     /// A glint of sunlight: a little warm sparkle that drifts and twinkles out.
